@@ -1,0 +1,445 @@
+import { useEffect, useState } from 'react';
+import { Plane, Building2, MapPin, UserCog, Plus, Trash2, Loader2, CheckCircle2, AlertCircle, X } from 'lucide-react';
+import { api } from '@/lib/api';
+import type { Flight, Airplane, Airport, City } from '@/types';
+import { useAuth } from '@/lib/auth';
+import { ErrorBanner } from '@/components/Feedback';
+import { formatCurrency, formatTime, formatDate } from '@/lib/format';
+
+type Tab = 'flights' | 'airplanes' | 'airports' | 'cities' | 'roles';
+
+export function AdminPage() {
+  const { user, hasRole } = useAuth();
+  const [tab, setTab] = useState<Tab>('flights');
+
+  if (!user || (!hasRole('admin') && !hasRole('flight_company'))) {
+    return (
+      <div className="min-h-screen bg-sky-50 pt-20 grid place-items-center px-4">
+        <div className="card p-8 text-center max-w-sm">
+          <div className="grid place-items-center w-14 h-14 rounded-2xl bg-danger-50 text-danger-600 mx-auto mb-4">
+            <AlertCircle className="w-7 h-7" />
+          </div>
+          <h1 className="font-display font-bold text-lg text-ink-900">Admin access required</h1>
+          <p className="text-sm text-ink-500 mt-2">You need an admin or flight company role to view this area.</p>
+        </div>
+      </div>
+    );
+  }
+
+  const tabs: { key: Tab; label: string; icon: React.ReactNode }[] = [
+    { key: 'flights', label: 'Flights', icon: <Plane className="w-4 h-4" /> },
+    { key: 'airplanes', label: 'Aircraft', icon: <Plane className="w-4 h-4" /> },
+    { key: 'airports', label: 'Airports', icon: <Building2 className="w-4 h-4" /> },
+    { key: 'cities', label: 'Cities', icon: <MapPin className="w-4 h-4" /> },
+    { key: 'roles', label: 'Roles', icon: <UserCog className="w-4 h-4" /> },
+  ];
+
+  return (
+    <div className="min-h-screen bg-sky-50 pt-20">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <h1 className="font-display font-bold text-2xl text-ink-900 mb-1">Admin Console</h1>
+        <p className="text-sm text-ink-500 mb-6">Manage flights, aircraft, airports, cities, and user roles.</p>
+
+        <div className="flex gap-1 overflow-x-auto no-scrollbar mb-6 bg-white rounded-xl border border-ink-100 p-1 w-fit max-w-full">
+          {tabs.map((t) => (
+            <button
+              key={t.key}
+              onClick={() => setTab(t.key)}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition ${tab === t.key ? 'bg-sky-600 text-white shadow-sm' : 'text-ink-600 hover:bg-sky-50'}`}
+            >
+              {t.icon}{t.label}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'flights' && <FlightsAdmin />}
+        {tab === 'airplanes' && <AirplanesAdmin />}
+        {tab === 'airports' && <AirportsAdmin />}
+        {tab === 'cities' && <CitiesAdmin />}
+        {tab === 'roles' && <RolesAdmin />}
+      </div>
+    </div>
+  );
+}
+
+function FlightsAdmin() {
+  const [flights, setFlights] = useState<Flight[]>([]);
+  const [airplanes, setAirplanes] = useState<Airplane[]>([]);
+  const [airports, setAirports] = useState<Airport[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showForm, setShowForm] = useState(false);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const load = () => {
+    setLoading(true);
+    Promise.all([api.getFlights(), api.getAirplanes(), api.getAirports()]).then(([f, a, ap]) => {
+      setLoading(false);
+      if (f.success) setFlights(f.data);
+      if (a.success) setAirplanes(a.data);
+      if (ap.success) setAirports(ap.data);
+    });
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const [form, setForm] = useState({
+    flightNumber: '', airplaneId: '', departureAirportId: '', arrivalAirportId: '',
+    departureTime: '', arrivalTime: '', price: '', boardingGate: '', totalSeats: '',
+  });
+
+  const create = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setError('');
+    const res = await api.createFlight({
+      ...form,
+      airplaneId: Number(form.airplaneId),
+      price: Number(form.price),
+      totalSeats: Number(form.totalSeats),
+      departureTime: new Date(form.departureTime).toISOString(),
+      arrivalTime: new Date(form.arrivalTime).toISOString(),
+    });
+    setSaving(false);
+    if (res.success) {
+      setShowForm(false);
+      setForm({ flightNumber: '', airplaneId: '', departureAirportId: '', arrivalAirportId: '', departureTime: '', arrivalTime: '', price: '', boardingGate: '', totalSeats: '' });
+      load();
+    } else {
+      setError(res.message);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <p className="text-sm text-ink-500">{flights.length} flights</p>
+        <button onClick={() => setShowForm((s) => !s)} className="btn-primary text-sm">
+          {showForm ? <><X className="w-4 h-4" /> Close</> : <><Plus className="w-4 h-4" /> Add flight</>}
+        </button>
+      </div>
+
+      {showForm && (
+        <form onSubmit={create} className="card p-6 animate-fade-down">
+          <h3 className="font-display font-semibold text-ink-900 mb-4">Create new flight</h3>
+          {error && <div className="mb-4"><ErrorBanner message={error} /></div>}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div><label className="label">Flight number</label><input required value={form.flightNumber} onChange={(e) => setForm({ ...form, flightNumber: e.target.value })} className="input" placeholder="UK 808" /></div>
+            <div><label className="label">Aircraft</label>
+              <select required value={form.airplaneId} onChange={(e) => setForm({ ...form, airplaneId: e.target.value })} className="input">
+                <option value="">Select aircraft</option>
+                {airplanes.map((a) => <option key={a.id} value={a.id}>{a.modelNumber} (cap {a.capacity})</option>)}
+              </select>
+            </div>
+            <div><label className="label">Departure airport</label>
+              <select required value={form.departureAirportId} onChange={(e) => setForm({ ...form, departureAirportId: e.target.value })} className="input">
+                <option value="">Select airport</option>
+                {airports.map((a) => <option key={a.code} value={a.code}>{a.code} — {a.city?.name ?? a.name}</option>)}
+              </select>
+            </div>
+            <div><label className="label">Arrival airport</label>
+              <select required value={form.arrivalAirportId} onChange={(e) => setForm({ ...form, arrivalAirportId: e.target.value })} className="input">
+                <option value="">Select airport</option>
+                {airports.map((a) => <option key={a.code} value={a.code}>{a.code} — {a.city?.name ?? a.name}</option>)}
+              </select>
+            </div>
+            <div><label className="label">Departure time</label><input required type="datetime-local" value={form.departureTime} onChange={(e) => setForm({ ...form, departureTime: e.target.value })} className="input" /></div>
+            <div><label className="label">Arrival time</label><input required type="datetime-local" value={form.arrivalTime} onChange={(e) => setForm({ ...form, arrivalTime: e.target.value })} className="input" /></div>
+            <div><label className="label">Price (₹)</label><input required type="number" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className="input" placeholder="4200" /></div>
+            <div><label className="label">Boarding gate</label><input value={form.boardingGate} onChange={(e) => setForm({ ...form, boardingGate: e.target.value })} className="input" placeholder="12A" /></div>
+            <div><label className="label">Total seats</label><input required type="number" value={form.totalSeats} onChange={(e) => setForm({ ...form, totalSeats: e.target.value })} className="input" placeholder="150" /></div>
+          </div>
+          <button type="submit" disabled={saving} className="btn-primary mt-5">{saving ? <><Loader2 className="w-4 h-4 animate-spin" /> Saving…</> : 'Create flight'}</button>
+        </form>
+      )}
+
+      {loading ? (
+        <div className="card p-8 text-center text-ink-400"><Loader2 className="w-6 h-6 animate-spin mx-auto" /></div>
+      ) : (
+        <div className="card overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-ink-50 text-ink-500 text-xs uppercase">
+                <tr>
+                  <Th>Flight</Th><Th>Route</Th><Th>Departs</Th><Th>Arrives</Th><Th>Price</Th><Th>Seats</Th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-ink-100">
+                {flights.map((f) => (
+                  <tr key={f.id} className="hover:bg-sky-50/50">
+                    <Td><span className="font-semibold text-ink-900">{f.flightNumber}</span></Td>
+                    <Td>{f.departureAirportId} → {f.arrivalAirportId}</Td>
+                    <Td>{formatTime(f.departureTime)} <span className="text-ink-400">{formatDate(f.departureTime)}</span></Td>
+                    <Td>{formatTime(f.arrivalTime)} <span className="text-ink-400">{formatDate(f.arrivalTime)}</span></Td>
+                    <Td className="font-semibold text-sky-600">{formatCurrency(f.price)}</Td>
+                    <Td>{f.totalSeats}</Td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AirplanesAdmin() {
+  const [items, setItems] = useState<Airplane[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showForm, setShowForm] = useState(false);
+  const [model, setModel] = useState('');
+  const [capacity, setCapacity] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const load = () => { setLoading(true); api.getAirplanes().then((r) => { setLoading(false); if (r.success) setItems(r.data); }); };
+  useEffect(() => { load(); }, []);
+
+  const create = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    const res = await api.createAirplane({ modelNumber: model, capacity: Number(capacity) });
+    setSaving(false);
+    if (res.success) { setShowForm(false); setModel(''); setCapacity(''); load(); }
+  };
+
+  const remove = async (id: number) => {
+    await api.deleteAirplane(id);
+    load();
+  };
+
+  return (
+    <AdminList
+      title="Aircraft"
+      count={items.length}
+      loading={loading}
+      showForm={showForm}
+      onToggle={() => setShowForm((s) => !s)}
+      form={
+        <form onSubmit={create} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div><label className="label">Model number</label><input required value={model} onChange={(e) => setModel(e.target.value)} className="input" placeholder="A320" /></div>
+          <div><label className="label">Capacity</label><input required type="number" max={1000} value={capacity} onChange={(e) => setCapacity(e.target.value)} className="input" placeholder="180" /></div>
+          <button type="submit" disabled={saving} className="btn-primary sm:col-span-2">{saving ? 'Saving…' : 'Add aircraft'}</button>
+        </form>
+      }
+      headers={['Model', 'Capacity']}
+      rows={items.map((a) => [a.modelNumber, String(a.capacity)])}
+      onDelete={remove}
+      emptyText="No aircraft yet"
+    />
+  );
+}
+
+function AirportsAdmin() {
+  const [items, setItems] = useState<Airport[]>([]);
+  const [cities, setCities] = useState<City[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState({ name: '', code: '', address: '', cityId: '' });
+  const [saving, setSaving] = useState(false);
+
+  const load = () => {
+    setLoading(true);
+    Promise.all([api.getAirports(), api.getCities()]).then(([ap, c]) => {
+      setLoading(false);
+      if (ap.success) setItems(ap.data);
+      if (c.success) setCities(c.data);
+    });
+  };
+  useEffect(() => { load(); }, []);
+
+  const create = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    const res = await api.createAirport({ ...form, cityId: Number(form.cityId) });
+    setSaving(false);
+    if (res.success) { setShowForm(false); setForm({ name: '', code: '', address: '', cityId: '' }); load(); }
+  };
+
+  const remove = async (id: number) => { await api.deleteAirport(id); load(); };
+
+  return (
+    <AdminList
+      title="Airports"
+      count={items.length}
+      loading={loading}
+      showForm={showForm}
+      onToggle={() => setShowForm((s) => !s)}
+      form={
+        <form onSubmit={create} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div><label className="label">Name</label><input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input" placeholder="Chhatrapati Shivaji Intl" /></div>
+          <div><label className="label">Code</label><input required value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} className="input" placeholder="BOM" /></div>
+          <div><label className="label">Address</label><input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} className="input" placeholder="Mumbai, MH" /></div>
+          <div><label className="label">City</label>
+            <select required value={form.cityId} onChange={(e) => setForm({ ...form, cityId: e.target.value })} className="input">
+              <option value="">Select city</option>
+              {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </div>
+          <button type="submit" disabled={saving} className="btn-primary sm:col-span-2">{saving ? 'Saving…' : 'Add airport'}</button>
+        </form>
+      }
+      headers={['Code', 'Name', 'City']}
+      rows={items.map((a) => [a.code, a.name, a.city?.name ?? `#${a.cityId}`])}
+      onDelete={remove}
+      emptyText="No airports yet"
+    />
+  );
+}
+
+function CitiesAdmin() {
+  const [items, setItems] = useState<City[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showForm, setShowForm] = useState(false);
+  const [name, setName] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const load = () => { setLoading(true); api.getCities().then((r) => { setLoading(false); if (r.success) setItems(r.data); }); };
+  useEffect(() => { load(); }, []);
+
+  const create = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    const res = await api.createCity(name);
+    setSaving(false);
+    if (res.success) { setShowForm(false); setName(''); load(); }
+  };
+
+  const remove = async (id: number) => { await api.deleteCity(id); load(); };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <p className="text-sm text-ink-500">{items.length} cities</p>
+        <button onClick={() => setShowForm((s) => !s)} className="btn-primary text-sm">
+          {showForm ? <><X className="w-4 h-4" /> Close</> : <><Plus className="w-4 h-4" /> Add city</>}
+        </button>
+      </div>
+      {showForm && (
+        <form onSubmit={create} className="card p-6 animate-fade-down">
+          <div className="flex flex-col sm:flex-row gap-4 items-end">
+            <div className="flex-1 w-full"><label className="label">City name</label><input required value={name} onChange={(e) => setName(e.target.value)} className="input" placeholder="Mumbai" /></div>
+            <button type="submit" disabled={saving} className="btn-primary">{saving ? 'Saving…' : 'Add city'}</button>
+          </div>
+        </form>
+      )}
+      {loading ? (
+        <div className="card p-8 text-center text-ink-400"><Loader2 className="w-6 h-6 animate-spin mx-auto" /></div>
+      ) : items.length === 0 ? (
+        <div className="card p-8 text-center text-ink-400 text-sm">No cities yet</div>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {items.map((c) => (
+            <div key={c.id} className="flex items-center gap-2 bg-white border border-ink-100 rounded-xl pl-4 pr-1.5 py-2">
+              <MapPin className="w-4 h-4 text-sky-500" />
+              <span className="text-sm font-medium text-ink-800">{c.name}</span>
+              <button onClick={() => remove(c.id)} className="grid place-items-center w-7 h-7 rounded-lg text-ink-400 hover:text-danger-600 hover:bg-danger-50 transition">
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function RolesAdmin() {
+  const { hasRole } = useAuth();
+  const [userId, setUserId] = useState('');
+  const [role, setRole] = useState('admin');
+  const [saving, setSaving] = useState(false);
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState('');
+
+  const assign = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setError('');
+    setDone(false);
+    const res = await api.addRole(Number(userId), role);
+    setSaving(false);
+    if (res.success) { setDone(true); setUserId(''); setTimeout(() => setDone(false), 3000); }
+    else setError(res.message);
+  };
+
+  return (
+    <div className="max-w-lg">
+      {!hasRole('admin') && (
+        <div className="card p-4 mb-5 flex items-start gap-2.5 text-sm text-gold-800 bg-gold-50 border-gold-100">
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          Only admins can assign roles. You're viewing this in read-only mode.
+        </div>
+      )}
+      <form onSubmit={assign} className="card p-6">
+        <div className="flex items-center gap-2.5 mb-4">
+          <div className="grid place-items-center w-10 h-10 rounded-xl bg-sky-50 text-sky-600"><UserCog className="w-5 h-5" /></div>
+          <div>
+            <h3 className="font-display font-semibold text-ink-900">Assign a role</h3>
+            <p className="text-xs text-ink-400">Grant admin, customer, or flight company access</p>
+          </div>
+        </div>
+        {error && <div className="mb-4"><ErrorBanner message={error} /></div>}
+        {done && <div className="mb-4 flex items-center gap-2 rounded-xl bg-success-50 border border-success-100 px-4 py-3 text-sm text-success-700"><CheckCircle2 className="w-4 h-4" /> Role assigned successfully.</div>}
+        <div className="space-y-4">
+          <div><label className="label">User ID</label><input required type="number" value={userId} onChange={(e) => setUserId(e.target.value)} className="input" placeholder="12" /></div>
+          <div><label className="label">Role</label>
+            <select value={role} onChange={(e) => setRole(e.target.value)} className="input">
+              <option value="admin">Admin</option>
+              <option value="customer">Customer</option>
+              <option value="flight_company">Flight Company</option>
+            </select>
+          </div>
+          <button type="submit" disabled={saving || !hasRole('admin')} className="btn-primary w-full">{saving ? 'Assigning…' : 'Assign role'}</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function AdminList({ title, count, loading, showForm, onToggle, form, headers, rows, onDelete, emptyText }: {
+  title: string; count: number; loading: boolean; showForm: boolean; onToggle: () => void;
+  form: React.ReactNode; headers: string[]; rows: string[][]; onDelete: (id: number) => void; emptyText: string;
+}) {
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <p className="text-sm text-ink-500">{count} {title.toLowerCase()}</p>
+        <button onClick={onToggle} className="btn-primary text-sm">
+          {showForm ? <><X className="w-4 h-4" /> Close</> : <><Plus className="w-4 h-4" /> Add</>}
+        </button>
+      </div>
+      {showForm && <div className="card p-6 animate-fade-down">{form}</div>}
+      {loading ? (
+        <div className="card p-8 text-center text-ink-400"><Loader2 className="w-6 h-6 animate-spin mx-auto" /></div>
+      ) : rows.length === 0 ? (
+        <div className="card p-8 text-center text-ink-400 text-sm">{emptyText}</div>
+      ) : (
+        <div className="card overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-ink-50 text-ink-500 text-xs uppercase">
+                <tr>{headers.map((h) => <Th key={h}>{h}</Th>)}<Th>Actions</Th></tr>
+              </thead>
+              <tbody className="divide-y divide-ink-100">
+                {rows.map((row, i) => (
+                  <tr key={i} className="hover:bg-sky-50/50">
+                    {row.map((cell, j) => <Td key={j}>{cell}</Td>)}
+                    <Td><button onClick={() => onDelete(i)} className="text-ink-400 hover:text-danger-600 transition"><Trash2 className="w-4 h-4" /></button></Td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Th({ children }: { children: React.ReactNode }) {
+  return <th className="text-left font-medium px-4 py-3">{children}</th>;
+}
+function Td({ children, className = '' }: { children: React.ReactNode; className?: string }) {
+  return <td className={`px-4 py-3 text-ink-700 ${className}`}>{children}</td>;
+}
