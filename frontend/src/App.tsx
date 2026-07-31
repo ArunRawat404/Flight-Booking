@@ -1,6 +1,7 @@
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { useRoute, useNavigate, matchRoute } from '@/lib/router';
 import { Header, Footer } from '@/components/Shell';
+import { DemoBanner } from '@/components/DemoBanner';
 import { HomePage } from '@/pages/HomePage';
 import { SearchPage } from '@/pages/SearchPage';
 import { FlightDetailPage } from '@/pages/FlightDetailPage';
@@ -18,9 +19,22 @@ function Router() {
 
   const path = route.path;
 
-  // Auth routes render full-screen (no header/footer)
-  if (matchRoute('/signin', path)) return <AuthPage mode="signin" />;
-  if (matchRoute('/signup', path)) return <AuthPage mode="signup" />;
+  if (matchRoute('/signin', path)) {
+    return (
+      <>
+        <DemoBanner />
+        <AuthPage mode="signin" />
+      </>
+    );
+  }
+  if (matchRoute('/signup', path)) {
+    return (
+      <>
+        <DemoBanner />
+        <AuthPage mode="signup" />
+      </>
+    );
+  }
 
   let page: ReactNode;
 
@@ -35,7 +49,7 @@ function Router() {
   } else if (matchRoute('/bookings', path)) {
     page = <RequireAuth user={user} loading={loading}><BookingsPage /></RequireAuth>;
   } else if (matchRoute('/admin', path) || matchRoute('/admin/*', path)) {
-    page = <RequireAuth user={user} loading={loading}><AdminPage /></RequireAuth>;
+    page = <RequireAdmin><AdminPage /></RequireAdmin>;
   } else if (matchRoute('/settings', path)) {
     page = <SettingsPage />;
   } else {
@@ -44,9 +58,18 @@ function Router() {
 
   return (
     <div className="min-h-screen flex flex-col">
+      <DemoBanner />
       <Header />
       <main className="flex-1">{page}</main>
       <Footer />
+    </div>
+  );
+}
+
+function SessionLoading() {
+  return (
+    <div className="min-h-screen grid place-items-center bg-sky-50">
+      <div className="animate-pulse text-ink-400 text-sm">Loading…</div>
     </div>
   );
 }
@@ -57,14 +80,24 @@ function RequireAuth({ user, loading, children }: { user: ReturnType<typeof useA
     if (!loading && !user) nav('/signin');
   }, [user, loading, nav]);
 
-  if (loading) {
-    return (
-      <div className="min-h-screen grid place-items-center bg-sky-50">
-        <div className="animate-pulse text-ink-400 text-sm">Loading…</div>
-      </div>
-    );
-  }
+  if (loading) return <SessionLoading />;
   if (!user) return null;
+  return <>{children}</>;
+}
+
+function RequireAdmin({ children }: { children: ReactNode }) {
+  const { user, loading, hasRole } = useAuth();
+  const nav = useNavigate();
+  const isAdmin = hasRole('admin');
+
+  useEffect(() => {
+    if (loading) return;
+    if (!user) nav('/signin');
+    else if (!isAdmin) nav('/');
+  }, [user, loading, isAdmin, nav]);
+
+  if (loading) return <SessionLoading />;
+  if (!user || !isAdmin) return null;
   return <>{children}</>;
 }
 

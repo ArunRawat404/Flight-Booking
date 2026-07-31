@@ -1,6 +1,13 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { AuthUser } from '@/types';
-import { api, getToken, getStoredUser, isDemoMode } from '@/lib/api';
+import {
+  api,
+  getToken,
+  getStoredUser,
+  isDemoMode,
+  setToken,
+  setStoredUser,
+} from '@/lib/api';
 import { demoUser, demoToken } from '@/lib/demoData';
 
 interface AuthContextValue {
@@ -14,17 +21,53 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+export function isRestorableSession(user: unknown, token: unknown): boolean {
+  if (typeof token !== 'string' || token === '') return false;
+  if (typeof user !== 'object' || user === null || Array.isArray(user)) return false;
+
+  const candidate = user as { id?: unknown; email?: unknown; roles?: unknown };
+  if (typeof candidate.id !== 'number' || !Number.isInteger(candidate.id) || candidate.id <= 0) {
+    return false;
+  }
+  if (typeof candidate.email !== 'string') return false;
+  if (!Array.isArray(candidate.roles)) return false;
+  return true;
+}
+
+export function clearSession() {
+  try {
+    setToken(null);
+    setStoredUser(null);
+  } catch {
+    // localStorage can throw in restricted contexts; the in-memory state is
+    // still reset by the caller, so there is nothing useful to do here.
+  }
+}
+
+export function restoreSession(): AuthUser | null {
+  let stored: AuthUser | null = null;
+  let token: string | null = null;
+  try {
+    stored = getStoredUser();
+    token = getToken();
+  } catch {
+    clearSession();
+    return null;
+  }
+
+  if (!isRestorableSession(stored, token)) {
+    clearSession();
+    return null;
+  }
+  return stored;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const stored = getStoredUser();
-    if (stored && getToken()) {
-      setUser(stored);
-    } else if (isDemoMode()) {
-      setUser(null);
-    }
+    setUser(restoreSession());
     setLoading(false);
   }, []);
 
@@ -52,7 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const hasRole = (role: string) => {
-    if (!user?.roles) return false;
+    if (!user || !Array.isArray(user.roles)) return false;
     return user.roles.includes(role);
   };
 
@@ -70,8 +113,8 @@ export function useAuth() {
 }
 
 export function ensureDemoUser() {
-  if (isDemoMode() && !getToken()) {
-    localStorage.setItem('skyhaven_token', demoToken);
-    localStorage.setItem('skyhaven_user', JSON.stringify(demoUser));
-  }
+  if (!isDemoMode() || getToken()) return;
+  if (!isRestorableSession(demoUser, demoToken)) return;
+  setToken(demoToken);
+  setStoredUser(demoUser);
 }

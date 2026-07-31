@@ -22,17 +22,53 @@ const API_KEY = 'skyhaven_api_base';
 const TOKEN_KEY = 'skyhaven_token';
 const USER_KEY = 'skyhaven_user';
 
+export type ApiBaseSource = 'override' | 'env' | 'none';
+
+type AuthResponseData = AuthUser & { token: string };
+
+function normaliseBase(value: string | null | undefined): string {
+  if (typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  return trimmed.replace(/\/+$/, '');
+}
+
+/** Stored Settings-page override, normalised. */
+function storedBase(): string {
+  try {
+    return normaliseBase(localStorage.getItem(API_KEY));
+  } catch {
+    // localStorage can throw in restricted contexts; treat as not configured.
+    return '';
+  }
+}
+
+/**
+ * Build-time default. The user edits `.env` by hand, so the value is
+ * normalised here rather than trusted verbatim.
+ */
+function envBase(): string {
+  return normaliseBase(import.meta.env?.VITE_API_BASE_URL);
+}
+
 export function getApiBase(): string {
-  return localStorage.getItem(API_KEY) ?? '';
+  return storedBase() || envBase();
+}
+
+export function getApiBaseSource(): ApiBaseSource {
+  if (storedBase()) return 'override';
+  if (envBase()) return 'env';
+  return 'none';
 }
 
 export function setApiBase(url: string) {
-  if (url.trim()) localStorage.setItem(API_KEY, url.trim().replace(/\/$/, ''));
+  const next = normaliseBase(url);
+  if (next) localStorage.setItem(API_KEY, next);
   else localStorage.removeItem(API_KEY);
 }
 
 export function isDemoMode(): boolean {
-  return !getApiBase();
+  return getApiBase() === '';
 }
 
 export function getToken(): string | null {
@@ -59,6 +95,17 @@ export function setStoredUser(user: AuthUser | null) {
   else localStorage.removeItem(USER_KEY);
 }
 
+function persistIdentity(data: AuthResponseData): AuthUser {
+  const user: AuthUser = {
+    id: Number(data?.id),
+    email: typeof data?.email === 'string' ? data.email : '',
+    roles: Array.isArray(data?.roles) ? data.roles : [],
+  };
+  if (typeof data?.token === 'string' && data.token) setToken(data.token);
+  setStoredUser(user);
+  return user;
+}
+
 function delay(ms = 450) {
   return new Promise((r) => setTimeout(r, ms));
 }
@@ -68,22 +115,54 @@ function ok<T>(data: T): ApiResponse<T> {
 }
 
 function err(message: string): ApiResponse<never> {
-  return { success: false, message: 'Something went wrong', data: {}, error: { explanation: message } };
+  return { success: false, message, data: {}, error: { explanation: message } };
 }
 
-function extractError(body: unknown, fallback: string): string {
-  if (body && typeof body === 'object') {
-    const b = body as Record<string, unknown>;
-    const e = b.error;
-    if (e && typeof e === 'object') {
-      const ex = (e as { explanation?: unknown }).explanation;
-      if (Array.isArray(ex)) return ex.join(', ');
-      if (typeof ex === 'string') return ex;
+function explanationFragments(body: unknown): string[] {
+  const out: string[] = [];
+  if (!body || typeof body !== 'object') return out;
+  const b = body as Record<string, unknown>;
+  const e = b.error;
+
+  if (e && typeof e === 'object') {
+    const ex = (e as { explanation?: unknown }).explanation;
+    if (Array.isArray(ex)) {
+      for (const item of ex) {
+        const text = typeof item === 'string' ? item.trim() : String(item ?? '').trim();
+        if (text) out.push(text);
+      }
+    } else if (typeof ex === 'string' && ex.trim()) {
+      out.push(ex.trim());
     }
-    if (typeof e === 'string') return e;
-    if (typeof b.message === 'string') return b.message;
+  } else if (typeof e === 'string' && e.trim()) {
+    out.push(e.trim());
   }
-  return fallback;
+
+  // Only fall back to the envelope message when no explanation was supplied;
+  // otherwise it duplicates information already present.
+  if (out.length === 0 && typeof b.message === 'string' && b.message.trim()) {
+    out.push(b.message.trim());
+  }
+  return out;
+}
+
+/** Join collected fragments into one display string, dropping duplicates. */
+function joinMessages(fragments: string[]): string {
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const fragment of fragments) {
+    if (!fragment || seen.has(fragment)) continue;
+    seen.add(fragment);
+    unique.push(fragment);
+  }
+  return unique.join('; ');
+}
+
+function unreachableMessage(base: string): string {
+  if (!base) {
+    return 'No API base URL is configured, so the backend could not be reached. Set one on the Settings page or define VITE_API_BASE_URL.';
+  }
+  return `Unable to reach the backend at ${base}. Check that your API Gateway is running.`;
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<ApiResponse<T>> {
@@ -99,20 +178,40 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<ApiR
   try {
     res = await fetch(`${base}${path}`, { ...options, headers });
   } catch {
-    return err('Unable to reach the backend. Check that your API Gateway is running and the address is correct.');
+    return err(unreachableMessage(base));
   }
 
   let body: unknown;
   try {
     body = await res.json();
   } catch {
-    return err(`Server returned an invalid response (status ${res.status}).`);
+    return err(
+      `The backend at ${base || '(no base URL configured)'} returned a response that is not valid JSON (HTTP status ${res.status}).`,
+    );
   }
 
-  if (!res.ok || (body && typeof body === 'object' && (body as { success?: boolean }).success === false)) {
-    return { success: false, message: extractError(body, 'Request failed'), data: {}, error: body } as ApiResponse<never>;
+  const envelope = body && typeof body === 'object' ? (body as { success?: unknown }) : undefined;
+  const flag = typeof envelope?.success === 'boolean' ? (envelope.success as boolean) : undefined;
+  const succeeded = flag === undefined ? res.ok : flag;
+
+  if (succeeded) return body as ApiResponse<T>;
+
+  const fragments = explanationFragments(body);
+  if (!res.ok) fragments.push(`The backend responded with HTTP status ${res.status}.`);
+  if (fragments.length === 0) {
+    fragments.push(
+      flag === false
+        ? 'The backend reported the request as failed but gave no explanation.'
+        : 'Request failed.',
+    );
   }
-  return body as ApiResponse<T>;
+
+  return {
+    success: false,
+    message: joinMessages(fragments),
+    data: {},
+    error: body,
+  } as ApiResponse<never>;
 }
 
 function matchesQuery(f: Flight, query: FlightQuery): boolean {
@@ -166,15 +265,12 @@ export const api = {
       setStoredUser(user);
       return ok(user);
     }
-    const res = await request<AuthUser>('/api/v1/user/signup', {
+    const res = await request<AuthResponseData>('/api/v1/user/signup', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     });
-    if (res.success) {
-      const user = { ...res.data, roles: ['customer'] };
-      setStoredUser(user);
-    }
-    return res;
+    if (!res.success) return res;
+    return { ...res, data: persistIdentity(res.data) };
   },
 
   async signin(email: string, password: string): Promise<ApiResponse<AuthUser>> {
@@ -187,17 +283,12 @@ export const api = {
       }
       return err('Invalid email or password. Try traveler@skyhaven.com / password');
     }
-    const res = await request<string>('/api/v1/user/signin', {
+    const res = await request<AuthResponseData>('/api/v1/user/signin', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     });
-    if (res.success) {
-      setToken(res.data);
-      const user: AuthUser = { id: 0, email, roles: ['customer'] };
-      setStoredUser(user);
-      return ok(user);
-    }
-    return err(res.message);
+    if (!res.success) return res;
+    return { ...res, data: persistIdentity(res.data) };
   },
 
   async signout() {
@@ -365,7 +456,12 @@ export const api = {
     });
   },
 
-  async makePayment(bookingId: number, totalCost: number, userId: number): Promise<ApiResponse<Booking>> {
+  async makePayment(
+    bookingId: number,
+    totalCost: number,
+    userId: number,
+    idempotencyKey: string,
+  ): Promise<ApiResponse<Booking>> {
     if (isDemoMode()) {
       await delay(700);
       const b = demoBookings.find((x) => x.id === bookingId);
@@ -375,10 +471,9 @@ export const api = {
       b.updatedAt = new Date().toISOString();
       return ok(b);
     }
-    const key = `kh-${bookingId}-${Date.now()}`;
     return request<Booking>('/bookingService/api/v1/bookings/payments', {
       method: 'POST',
-      headers: { 'x-idempotency-key': key },
+      headers: { 'x-idempotency-key': idempotencyKey },
       body: JSON.stringify({ totalCost, userId, bookingId }),
     });
   },
@@ -388,9 +483,12 @@ export const api = {
       await delay(400);
       return ok(demoBookings.filter((b) => b.userId === userId));
     }
-    const res = await request<Booking[]>('/bookingService/api/v1/bookings');
-    if (res.success) return ok(res.data.filter((b) => b.userId === userId));
-    return res;
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return err('A valid signed-in user id is required to load bookings.');
+    }
+    return request<Booking[]>(
+      `/bookingService/api/v1/bookings?userId=${encodeURIComponent(String(userId))}`,
+    );
   },
 
   async addRole(id: number, role: string): Promise<ApiResponse<AuthUser>> {
