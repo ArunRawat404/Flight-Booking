@@ -1,44 +1,48 @@
 'use strict';
 
+const { Op } = require("sequelize");
+const { USER_ROLES_ENUMS } = require("../utils/common/enums");
+
+const { ADMIN, CUSTOMER, FLIGHT_COMPANY } = USER_ROLES_ENUMS;
+
+const ROLE_NAMES = [ADMIN, CUSTOMER, FLIGHT_COMPANY];
+
 /** @type {import('sequelize-cli').Migration} */
 module.exports = {
   async up(queryInterface, Sequelize) {
-    /**
-     * Add seed commands here.
-     *
-     * Example:
-     * await queryInterface.bulkInsert('People', [{
-     *   name: 'John Doe',
-     *   isBetaMember: false
-     * }], {});
-    */
+    const now = new Date();
+    const rowsToInsert = [];
 
-    await queryInterface.bulkInsert('Roles', [
-      {
-        name: 'admin',
-        createdAt: new Date(),
-        updatedAt: new Date()
-      },
-      {
-        name: 'customer',
-        createdAt: new Date(),
-        updatedAt: new Date()
-      },
-      {
-        name: 'flight_company',
-        createdAt: new Date(),
-        updatedAt: new Date()
+    for (const name of ROLE_NAMES) {
+      const existingId = await queryInterface.rawSelect(
+        "Roles",
+        { where: { name } },
+        ["id"]
+      );
+
+      if (existingId === null) {
+        rowsToInsert.push({
+          name,
+          createdAt: now,
+          updatedAt: now,
+        });
       }
-    ], {});
+    }
+
+    if (rowsToInsert.length > 0) {
+      await queryInterface.bulkInsert("Roles", rowsToInsert, {});
+    }
   },
 
   async down(queryInterface, Sequelize) {
     /**
-     * Add commands to revert seed here.
-     *
-     * Example:
-     * await queryInterface.bulkDelete('People', null, {});
+     * Delete only the three roles this seeder adds, never every row, so a
+     * rollback cannot wipe roles created outside the seeder.
      */
-    await queryInterface.bulkDelete('Roles', null, {});
+    await queryInterface.bulkDelete(
+      "Roles",
+      { name: { [Op.in]: ROLE_NAMES } },
+      {}
+    );
   }
 };
