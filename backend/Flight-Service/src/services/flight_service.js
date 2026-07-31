@@ -6,7 +6,6 @@ const { Op } = require("sequelize");
 const { FlightRepository } = require("../repositories");
 const AppError = require("../utils/errors/app_error");
 
-
 const flightRepository = new FlightRepository();
 
 async function createFlight(data) {
@@ -25,46 +24,99 @@ async function createFlight(data) {
     }
 }
 
-async function getAllFlights(query) {
-    let customFilter = {};
+function buildFlightFilters(query) {
+    const safeQuery = (query && typeof query === "object") ? query : {};
+    const customFilter = {};
     let sortFilter = [];
-    const endingTripTime = " 23:59:00";
-    // trips=Source-Destination | eg. BLR-DEL
-    if (query.trips) {
-        [departureAirportId, arrivalAirportId] = query.trips.split("-");
-        customFilter.departureAirportId = departureAirportId;
-        customFilter.arrivalAirportId = arrivalAirportId;
-    }
-    if (query.price) {
-        [minPrice, maxPrice] = query.price.split("-");
-        console.log(minPrice, maxPrice)
-        customFilter.price = {
-            // if only minPrice is provided give maxPrice same as minPrice
-            [Op.between]: [minPrice, (maxPrice == undefined) ? minPrice : maxPrice]
+
+    if (isPresent(safeQuery.trips)) {
+        const segments = String(safeQuery.trips).trim().split("-");
+        if (segments.length === 2) {
+            const [departureAirportId, arrivalAirportId] = segments;
+            customFilter.departureAirportId = departureAirportId.trim().toUpperCase();
+            customFilter.arrivalAirportId = arrivalAirportId.trim().toUpperCase();
         }
-    }
-    // The available no. of seats should be equal to the number of travelers expected or greater than that
-    if (query.travelers) {
-        customFilter.totalSeats = {
-            [Op.gte]: query.travelers
-        }
-    }
-    // Display all flights on a particular date
-    if (query.tripDate) {
-        customFilter.departureTime = {
-            [Op.between]: [query.tripDate, query.tripDate + endingTripTime]
-        }
-    }
-    if (query.sort) {
-        const params = query.sort.split(",");
-        // [ 'price', 'DESC' ], [ 'departureTime', 'ASC' ] 
-        const sortFilters = params.map((param) => param.split("_"));
-        // put it inside an array -> [ [ 'price', 'DESC' ], [ 'departureTime', 'ASC' ] ]
-        sortFilter = sortFilters
     }
 
+    if (isPresent(safeQuery.price)) {
+        const bounds = String(safeQuery.price).trim().split("-");
+        if (bounds.length === 1 || bounds.length === 2) {
+            const minPrice = Number(bounds[0]);
+            const maxPrice = (bounds.length === 2) ? Number(bounds[1]) : minPrice;
+            if (Number.isFinite(minPrice) && Number.isFinite(maxPrice)) {
+                customFilter.price = {
+                    [Op.between]: [minPrice, maxPrice]
+                };
+            }
+        }
+    }
+
+    // travelers=<count>: `totalSeats` holds the REMAINING seats, so a flight
+    // qualifies when it still has at least that many seats left.
+    if (isPresent(safeQuery.travelers)) {
+        const travelers = Number(String(safeQuery.travelers).trim());
+        if (Number.isFinite(travelers)) {
+            customFilter.totalSeats = {
+                [Op.gte]: travelers
+            };
+        }
+    }
+
+    if (isPresent(safeQuery.tripDate)) {
+        const dayBounds = calendarDayBounds(String(safeQuery.tripDate).trim());
+        if (dayBounds) {
+            customFilter.departureTime = {
+                [Op.between]: dayBounds
+            };
+        }
+    }
+
+    if (isPresent(safeQuery.sort)) {
+        const terms = String(safeQuery.sort).trim().split(",");
+        sortFilter = terms
+            .map((term) => term.trim())
+            .filter((term) => term !== "")
+            .map((term) => {
+                const separatorIndex = term.lastIndexOf("_");
+                if (separatorIndex <= 0 || separatorIndex === term.length - 1) return null;
+                return [term.slice(0, separatorIndex), term.slice(separatorIndex + 1).toUpperCase()];
+            })
+            .filter((pair) => pair !== null);
+    }
+
+    return { customFilter, sortFilter };
+}
+
+function isPresent(value) {
+    return value !== undefined && value !== null && String(value).trim() !== "";
+}
+
+/**
+ * `YYYY-MM-DD` -> `[startOfDay, endOfDay]` as local-time Date objects, or
+ * `null` when the input is not a real calendar date.
+ */
+function calendarDayBounds(rawDate) {
+    const parts = rawDate.split("-");
+    if (parts.length !== 3) return null;
+    const [year, month, day] = parts.map(Number);
+    if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return null;
+    const startOfDay = new Date(year, month - 1, day, 0, 0, 0, 0);
+    const isRealDate = startOfDay.getFullYear() === year
+        && startOfDay.getMonth() === month - 1
+        && startOfDay.getDate() === day;
+    if (!isRealDate) return null;
+    const endOfDay = new Date(year, month - 1, day, 23, 59, 59, 999);
+    return [startOfDay, endOfDay];
+}
+
+async function getAllFlights(query) {
+    const { customFilter, sortFilter } = buildFlightFilters(query);
+
     try {
-        const flights = await flightRepository.getAllFlights(customFilter, sortFilter);
+        const flights = await flightRepository.getAllFlights(
+            customFilter,
+            sortFilter.length > 0 ? sortFilter : undefined
+        );
         return flights;
     } catch (error) {
         throw new AppError("Cannot fetch data of all the flights", StatusCodes.INTERNAL_SERVER_ERROR);
@@ -73,7 +125,7 @@ async function getAllFlights(query) {
 
 async function getFlight(id) {
     try {
-        const flight = await flightRepository.get(id);
+        const flight = await flightRepository.getFlightWithAssociations(id);
         return flight;
     } catch (error) {
         if (error.statusCode == StatusCodes.NOT_FOUND) {
@@ -85,9 +137,18 @@ async function getFlight(id) {
 
 async function updateSeats(data) {
     try {
-        const response = flightRepository.updateRemainingSeats(data.flightId, data.seats, data.dec);
+        // `await` inside the try block: without it a repository rejection
+        // escaped this catch as an unhandled promise rejection.
+        const response = await flightRepository.updateRemainingSeats(
+            data.flightId,
+            data.seats,
+            data.dec
+        );
         return response;
     } catch (error) {
+        if (error instanceof AppError) {
+            throw error;
+        }
         throw new AppError("Cannot update data of the flight", StatusCodes.INTERNAL_SERVER_ERROR);
     }
 }
@@ -96,5 +157,6 @@ module.exports = {
     createFlight,
     getAllFlights,
     getFlight,
-    updateSeats
+    updateSeats,
+    buildFlightFilters
 }

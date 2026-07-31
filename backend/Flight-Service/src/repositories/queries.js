@@ -1,5 +1,8 @@
 function addRowLockOnFlights(flightId) {
-    return `SELECT * FROM Flights WHERE Flights.id = ${flightId} FOR UPDATE;`
+    return {
+        query: "SELECT * FROM Flights WHERE Flights.id = ? FOR UPDATE;",
+        replacements: [flightId]
+    };
 }
 
 module.exports = {

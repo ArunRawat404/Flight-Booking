@@ -23,7 +23,6 @@ class CrudRepository {
             }
         });
         // We will throw an error if we are unable to find a response
-        console.log(response);
         if (!response) {
             throw new AppError("Not able to find the resource", StatusCodes.NOT_FOUND);
         }
@@ -39,13 +38,11 @@ class CrudRepository {
         return response;
     }
 
-
     // Find all queries 
     async getAll() {
         const response = await this.model.findAll();
         return response;
     }
-
 
     // Update queries, data -> {col: val, ....}
     async update(id, data) {
