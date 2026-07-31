@@ -4,7 +4,12 @@
   "description": "A basic starter boilerplate project for node",
   "main": "index.js",
   "scripts": {
-    "dev": "npx nodemon src/index.js"
+    "start": "node src/index.js",
+    "dev": "npx nodemon src/index.js",
+    "migrate": "npx sequelize-cli db:migrate",
+    "seed": "npx sequelize-cli db:seed:all",
+    "test": "vitest run",
+    "test:property": "vitest run .property.test.js"
   },
   "author": "Arun Rawat",
   "license": "ISC",
@@ -16,5 +21,10 @@
     "sequelize": "^6.31.1",
     "sequelize-cli": "^6.6.0",
     "winston": "^3.8.2"
+  },
+  "devDependencies": {
+    "fast-check": "3.19.0",
+    "supertest": "6.3.4",
+    "vitest": "1.6.0"
   }
 }
