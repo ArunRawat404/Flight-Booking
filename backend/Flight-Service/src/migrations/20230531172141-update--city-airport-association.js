@@ -20,7 +20,6 @@ module.exports = {
   }
 };
 
-
 /*
 MySQL Query to check if constraint has been applied or not :
 select * from INFORMATION_SCHEMA.KEY_COLUMN_USAGE where TABLE_NAME = "Airports" AND CONSTRAINT_SCHEMA = "Flights";

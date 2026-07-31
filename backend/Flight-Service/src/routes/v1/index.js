@@ -1,6 +1,6 @@
 const express = require("express");
 
-const { InfoController } = require("../../controllers");
+const { HealthController, InfoController } = require("../../controllers");
 
 const airplaneRoutes = require("./airplane_routes");
 const cityRoutes = require("./city_routes");
@@ -8,6 +8,8 @@ const airportRoutes = require("./airport_routes");
 const flightRoutes = require("./flight_routes");
 
 const router = express.Router();
+
+router.get("/health", HealthController.health);
 
 router.use("/airplanes", airplaneRoutes);
 

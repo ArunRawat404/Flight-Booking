@@ -38,13 +38,11 @@ class CrudRepository {
         return response;
     }
 
-
     // Find all queries 
     async getAll() {
         const response = await this.model.findAll();
         return response;
     }
-
 
     // Update queries, data -> {col: val, ....}
     async update(id, data) {

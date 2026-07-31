@@ -29,5 +29,3 @@ router.patch("/:id",
     AirportController.updateAirport);
 
 module.exports = router;
-
-
