@@ -4,23 +4,11 @@ const { StatusCodes } = require("http-status-codes");
 
 const { FlightService } = require("../services");
 
-const { SuccessResponse, ErrorResponse } = require("../utils/common");
+const { successResponse, errorResponse } = require("../utils/common");
 
-/*
-method: POST request 
-URL: /flights 
-data: req.body: {
-    flightNumber: "UK 808",
-    airplaneId: "a380",
-    departureAirportId: 12,
-    arrivalAirportId: 10,
-    arrivalTime: "11:30:00",
-    departureTime: "9:15:100",
-    price: 2000,
-    boardingGate: "12A",
-    totalSeats: 150,
-    }
-*/
+function statusFor(error) {
+    return error?.statusCode ?? StatusCodes.INTERNAL_SERVER_ERROR;
+}
 
 async function createFlight(req, res) {
     try {
@@ -35,61 +23,35 @@ async function createFlight(req, res) {
             boardingGate: req.body.boardingGate,
             totalSeats: req.body.totalSeats,
         });
-        SuccessResponse.data = flight;
         return res.status(StatusCodes.CREATED)
-            .json(SuccessResponse);
+            .json(successResponse(flight, "Successfully created the flight"));
     } catch (error) {
-        ErrorResponse.error = error;
-        return res.status(error.statusCode)
-            .json(ErrorResponse);
+        return res.status(statusFor(error))
+            .json(errorResponse(error, "Something went wrong while creating the flight"));
     }
 }
-
-/*
-method: GET request 
-URL: /flights?trips=BLR-DEL&price=1000-5000
-data: req.body: {}
-*/
-
 
 async function getAllFlights(req, res) {
     try {
         const flights = await FlightService.getAllFlights(req.query);
-        SuccessResponse.data = flights;
-        return res.status(StatusCodes.CREATED)
-            .json(SuccessResponse);
+        return res.status(StatusCodes.OK)
+            .json(successResponse(flights, "Successfully fetched the flights"));
     } catch (error) {
-        ErrorResponse.error = error;
-        return res.status(error.statusCode)
-            .json(ErrorResponse);
+        return res.status(statusFor(error))
+            .json(errorResponse(error, "Something went wrong while fetching the flights"));
     }
 }
-
-
-/*
-method: GET request 
-URL: /flights/:id
-data: req.body: {}
-*/
 
 async function getFlight(req, res) {
     try {
         const flight = await FlightService.getFlight(req.params.id);
-        SuccessResponse.data = flight;
         return res.status(StatusCodes.OK)
-            .json(SuccessResponse);
+            .json(successResponse(flight, "Successfully fetched the flight"));
     } catch (error) {
-        ErrorResponse.error = error;
-        return res.status(error.statusCode)
-            .json(ErrorResponse);
+        return res.status(statusFor(error))
+            .json(errorResponse(error, "Something went wrong while fetching the flight"));
     }
 }
-
-/*
-method: PATCH request 
-URL: /flights/
-data: req.body: {data}
-*/
 
 async function updateSeats(req, res) {
     try {
@@ -98,13 +60,11 @@ async function updateSeats(req, res) {
             seats: req.body.seats,
             dec: req.body.dec
         });
-        SuccessResponse.data = response;
         return res.status(StatusCodes.OK)
-            .json(SuccessResponse);
+            .json(successResponse(response, "Successfully updated the seats"));
     } catch (error) {
-        ErrorResponse.error = error;
-        return res.status(error.statusCode)
-            .json(ErrorResponse);
+        return res.status(statusFor(error))
+            .json(errorResponse(error, "Something went wrong while updating the seats"));
     }
 }
 

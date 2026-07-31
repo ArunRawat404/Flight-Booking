@@ -2,14 +2,11 @@ const { StatusCodes } = require("http-status-codes");
 
 const { UserService } = require("../services");
 
-const { SuccessResponse, ErrorResponse } = require("../utils/common");
+const { successResponse, errorResponse } = require("../utils/common");
 
-
-/*
-method: POST request 
-URL: /signup
-data: req.body: {email: "email@gmail.com", password: "secret12345"}
-*/
+function statusFor(error) {
+    return error?.statusCode ?? StatusCodes.INTERNAL_SERVER_ERROR;
+}
 
 async function signup(req, res) {
     try {
@@ -17,22 +14,13 @@ async function signup(req, res) {
             email: req.body.email,
             password: req.body.password
         });
-        SuccessResponse.data = user;
         return res.status(StatusCodes.CREATED)
-            .json(SuccessResponse);
+            .json(successResponse(user, "Successfully registered the user"));
     } catch (error) {
-        ErrorResponse.error = error;
-        return res.status(error.statusCode)
-            .json(ErrorResponse);
+        return res.status(statusFor(error))
+            .json(errorResponse(error, "Something went wrong while registering the user"));
     }
 }
-
-
-/*
-method: POST request 
-URL: /signin
-data: req.body: {email: "email@gmail.com", password: "secret12345"}
-*/
 
 async function signin(req, res) {
     try {
@@ -40,13 +28,11 @@ async function signin(req, res) {
             email: req.body.email,
             password: req.body.password
         });
-        SuccessResponse.data = user;
-        return res.status(StatusCodes.CREATED)
-            .json(SuccessResponse);
+        return res.status(StatusCodes.OK)
+            .json(successResponse(user, "Successfully signed in the user"));
     } catch (error) {
-        ErrorResponse.error = error;
-        return res.status(error.statusCode)
-            .json(ErrorResponse);
+        return res.status(statusFor(error))
+            .json(errorResponse(error, "Something went wrong while signing in the user"));
     }
 }
 
@@ -56,13 +42,11 @@ async function addRoleToUser(req, res) {
             role: req.body.role,
             id: req.body.id
         });
-        SuccessResponse.data = user;
-        return res.status(StatusCodes.CREATED)
-            .json(SuccessResponse);
+        return res.status(StatusCodes.OK)
+            .json(successResponse(user, "Successfully added the role to the user"));
     } catch (error) {
-        ErrorResponse.error = error;
-        return res.status(error.statusCode)
-            .json(ErrorResponse);
+        return res.status(statusFor(error))
+            .json(errorResponse(error, "Something went wrong while adding the role to the user"));
     }
 }
 

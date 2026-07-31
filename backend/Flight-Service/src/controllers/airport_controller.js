@@ -4,13 +4,11 @@ const { StatusCodes } = require("http-status-codes");
 
 const { AirportService } = require("../services");
 
-const { SuccessResponse, ErrorResponse } = require("../utils/common");
+const { successResponse, errorResponse } = require("../utils/common");
 
-/*
-method: POST request 
-URL: /airports
-data: req.body: {name: "IGI", cityId: 5, code: "DEL"}
-*/
+function statusFor(error) {
+    return error?.statusCode ?? StatusCodes.INTERNAL_SERVER_ERROR;
+}
 
 async function createAirport(req, res) {
     try {
@@ -20,89 +18,55 @@ async function createAirport(req, res) {
             address: req.body.address,
             cityId: req.body.cityId
         });
-        SuccessResponse.data = airport;
         return res.status(StatusCodes.CREATED)
-            .json(SuccessResponse);
+            .json(successResponse(airport, "Successfully created the airport"));
     } catch (error) {
-        ErrorResponse.error = error;
-        return res.status(error.statusCode)
-            .json(ErrorResponse);
+        return res.status(statusFor(error))
+            .json(errorResponse(error, "Something went wrong while creating the airport"));
     }
 }
-
-/*
-method: GET request 
-URL: /airports
-data: req.body: {}
-*/
 
 async function getAirports(req, res) {
     try {
         const response = await AirportService.getAirports();
-        SuccessResponse.data = response;
         return res.status(StatusCodes.OK)
-            .json(SuccessResponse);
+            .json(successResponse(response, "Successfully fetched the airports"));
     } catch (error) {
-        ErrorResponse.error = error;
-        return res.status(error.statusCode)
-            .json(ErrorResponse);
+        return res.status(statusFor(error))
+            .json(errorResponse(error, "Something went wrong while fetching the airports"));
     }
 }
-
-/*
-method: GET request 
-URL: /airports/:id
-data: req.body: {}
-*/
 
 async function getAirport(req, res) {
     try {
         const response = await AirportService.getAirport(req.params.id);
-        SuccessResponse.data = response;
         return res.status(StatusCodes.OK)
-            .json(SuccessResponse);
+            .json(successResponse(response, "Successfully fetched the airport"));
     } catch (error) {
-        ErrorResponse.error = error;
-        return res.status(error.statusCode)
-            .json(ErrorResponse);
+        return res.status(statusFor(error))
+            .json(errorResponse(error, "Something went wrong while fetching the airport"));
     }
 }
-
-/*
-method: DELETE request 
-URL: /airports/:id
-data: req.body: {}
-*/
 
 async function destroyAirport(req, res) {
     try {
         const response = await AirportService.destroyAirport(req.params.id);
-        SuccessResponse.data = response;
         return res.status(StatusCodes.OK)
-            .json(SuccessResponse);
+            .json(successResponse(response, "Successfully deleted the airport"));
     } catch (error) {
-        ErrorResponse.error = error;
-        return res.status(error.statusCode)
-            .json(ErrorResponse);
+        return res.status(statusFor(error))
+            .json(errorResponse(error, "Something went wrong while deleting the airport"));
     }
 }
-
-/*
-method: PATCH request 
-URL: /airports/:id
-data: req.body: {data}
-*/
 
 async function updateAirport(req, res) {
     try {
         const response = await AirportService.updateAirport(req.body, req.params.id);
-        SuccessResponse.data = response;
         return res.status(StatusCodes.OK)
-            .json(SuccessResponse);
+            .json(successResponse(response, "Successfully updated the airport"));
     } catch (error) {
-        ErrorResponse.error = error;
-        return res.status(error.statusCode)
-            .json(ErrorResponse);
+        return res.status(statusFor(error))
+            .json(errorResponse(error, "Something went wrong while updating the airport"));
     }
 }
 
