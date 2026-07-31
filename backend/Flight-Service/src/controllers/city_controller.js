@@ -2,70 +2,61 @@ const { StatusCodes } = require("http-status-codes");
 
 const { CityService } = require("../services");
 
-const { SuccessResponse, ErrorResponse } = require("../utils/common");
+const { successResponse, errorResponse } = require("../utils/common");
 
-
-/*
-method: POST request 
-URL: /cities
-data: req.body: {name: "Delhi"}
-*/
+function statusFor(error) {
+    return error?.statusCode ?? StatusCodes.INTERNAL_SERVER_ERROR;
+}
 
 async function createCity(req, res) {
     try {
         const city = await CityService.createCity({
             name: req.body.name
         });
-        SuccessResponse.data = city;
         return res.status(StatusCodes.CREATED)
-            .json(SuccessResponse);
+            .json(successResponse(city, "Successfully created the city"));
     } catch (error) {
-        ErrorResponse.error = error;
-        return res.status(error.statusCode)
-            .json(ErrorResponse);
+        return res.status(statusFor(error))
+            .json(errorResponse(error, "Something went wrong while creating the city"));
     }
 }
 
-/*
-method: DELETE request 
-URL: /cities/:id
-data: req.body: {}
-*/
+async function getCities(req, res) {
+    try {
+        const cities = await CityService.getCities();
+        return res.status(StatusCodes.OK)
+            .json(successResponse(cities));
+    } catch (error) {
+        return res.status(error.statusCode ?? StatusCodes.INTERNAL_SERVER_ERROR)
+            .json(errorResponse(error));
+    }
+}
 
 async function destroyCity(req, res) {
     try {
         const response = await CityService.destroyCity(req.params.id);
-        SuccessResponse.data = response;
         return res.status(StatusCodes.OK)
-            .json(SuccessResponse);
+            .json(successResponse(response, "Successfully deleted the city"));
     } catch (error) {
-        ErrorResponse.error = error;
-        return res.status(error.statusCode)
-            .json(ErrorResponse);
+        return res.status(statusFor(error))
+            .json(errorResponse(error, "Something went wrong while deleting the city"));
     }
 }
-
-/*
-method: PATCH request 
-URL: /airplanes/:id
-data: req.body: {data}
-*/
 
 async function updateCity(req, res) {
     try {
         const response = await CityService.updateCity(req.body, req.params.id);
-        SuccessResponse.data = response;
         return res.status(StatusCodes.OK)
-            .json(SuccessResponse);
+            .json(successResponse(response, "Successfully updated the city"));
     } catch (error) {
-        ErrorResponse.error = error;
-        return res.status(error.statusCode)
-            .json(ErrorResponse);
+        return res.status(statusFor(error))
+            .json(errorResponse(error, "Something went wrong while updating the city"));
     }
 }
 
 module.exports = {
     createCity,
+    getCities,
     destroyCity,
     updateCity
 }

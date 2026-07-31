@@ -11,6 +11,10 @@ router.post("/",
     CityMiddlewares.validateCreateRequest,
     CityController.createCity);
 
+// GET req on /api/v1/cities
+router.get("/",
+    CityController.getCities);
+
 // DELETE req on /api/v1/cities/:id
 router.delete("/:id",
     CityController.destroyCity);
@@ -20,4 +24,4 @@ router.patch("/:id",
     CityMiddlewares.validateUpdateRequest,
     CityController.updateCity);
 
-module.exports = router; 
+module.exports = router;
