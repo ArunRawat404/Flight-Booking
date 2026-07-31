@@ -1,4 +1,3 @@
 module.exports = {
-    InfoController: require("./info_controller"),
-    EmailController: require("./email_controller")
+    InfoController: require("./info_controller")
 };

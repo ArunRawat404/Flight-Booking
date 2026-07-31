@@ -1,26 +1,59 @@
-const express = require("express");
-const amqplib = require("amqplib");
-const { EmailService } = require("./services")
+const { validateEnv } = require("./config/env_validator");
 
-const { ServerConfig } = require("./config");
+validateEnv();
+
+const express = require("express");
+
+const { ServerConfig, Logger, Queue } = require("./config");
+const { EmailService } = require("./services");
 const apiRoutes = require("./routes");
 
-async function connectQueue() {
+const CONSUMER_RETRY_MS = 5000;
+
+async function handleNotification(message, channel) {
+    const raw = message.content.toString();
+
+    let payload;
     try {
-        const connection = await amqplib.connect("amqp://localhost");
-        const channel = connection.createChannel();
-        (await channel).assertQueue("notification-queue");
-        (await channel).consume("notification-queue", async (data) => {
-            console.log(`${Buffer.from(data.content)}`);
-            const obj = JSON.parse(`${Buffer.from(data.content)}`);
-            await EmailService.sendEmail("supercell27march@gmail.com", obj.recipientEmail, obj.subject, obj.text);
-            (await channel).ack(data);
-        });
+        payload = JSON.parse(raw);
     } catch (error) {
-        console.log(error);
+        Logger.error(
+            `Discarding notification message that is not valid JSON (${error.message}); raw content: ${raw}`
+        );
+        channel.ack(message);
+        return;
+    }
+
+    try {
+        await EmailService.sendEmail(
+            ServerConfig.NOTIFICATION_SENDER_EMAIL,
+            payload.recipientEmail,
+            payload.subject,
+            payload.text
+        );
+        channel.ack(message);
+        Logger.info(`Notification email sent to ${payload.recipientEmail}`);
+    } catch (error) {
+        // not requeued, otherwise one bad email would block all the others
+        channel.nack(message, false, false);
+        Logger.error(
+            `Dropping notification for ${payload.recipientEmail} after send failure: ${error.message}`
+        );
     }
 }
 
+async function startConsumer() {
+    try {
+        await Queue.connectQueue();
+        await Queue.consume(handleNotification);
+        Logger.info(`Consuming notifications from queue ${Queue.getQueueName()}`);
+    } catch (error) {
+        Logger.error(
+            `Could not start the notification consumer: ${error.message}; retrying in ${CONSUMER_RETRY_MS}ms`
+        );
+        setTimeout(startConsumer, CONSUMER_RETRY_MS);
+    }
+}
 
 const app = express();
 
@@ -33,9 +66,17 @@ app.use(express.urlencoded({ extended: true }));
 // whenever we get a url that starts with /api will redirect all request to apiRoutes
 app.use("/api", apiRoutes);
 
-app.listen(ServerConfig.PORT, async () => {
-    console.log(`Server is up and running on PORT ${ServerConfig.PORT}`);
-    await connectQueue();
-    console.log("Queue connected");
-});
+// Only bind the port when run as the entry point, so the settlement handler can
+// be required and exercised directly without starting a server or a consumer.
+if (require.main === module) {
+    app.listen(ServerConfig.PORT, async () => {
+        Logger.info(`Server is up and running on PORT ${ServerConfig.PORT}`);
+        await startConsumer();
+    });
+}
 
+module.exports = {
+    app,
+    handleNotification,
+    startConsumer
+};
