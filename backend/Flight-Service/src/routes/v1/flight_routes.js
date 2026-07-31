@@ -2,7 +2,7 @@ const express = require("express");
 
 const { FlightController } = require("../../controllers");
 
-const { FLightMiddlewares } = require("../../middlewares");
+const { FLightMiddlewares, FlightQueryMiddlewares } = require("../../middlewares");
 
 const router = express.Router();
 
@@ -13,6 +13,7 @@ router.post("/",
 
 // GET req on /api/v1/flights?trips=MUM-DEL
 router.get("/",
+    FlightQueryMiddlewares.validateGetAllFlightsQuery,
     FlightController.getAllFlights);
 
 // GET req on /api/v1/flights/:id
@@ -25,5 +26,3 @@ router.patch("/:id/seats",
     FlightController.updateSeats);
 
 module.exports = router;
-
-
