@@ -1,0 +1,370 @@
+import { describe, it, expect, beforeEach, afterEach, afterAll } from "vitest";
+import { createRequire } from "module";
+
+const require = createRequire(import.meta.url);
+const nock = require("nock");
+
+const ServerConfig = require("../../src/config/server_config.js");
+const Queue = require("../../src/config/queue_config.js");
+const BookingRepository = require("../../src/repositories/booking_repository.js");
+const UserLookupService = require("../../src/services/user_lookup_service.js");
+const db = require("../../src/models");
+const BookingService = require("../../src/services/booking_service.js");
+
+const FLIGHT_SERVICE = "http://flight-service.test";
+const GATEWAY = "http://gateway.test";
+
+/** A transaction that behaves like sequelize 6's, including its rough edges. */
+function fakeTransaction({ commitFails = false } = {}) {
+    return {
+        finished: undefined,
+        commits: 0,
+        rollbacks: 0,
+        async commit() {
+            this.commits += 1;
+            // Sequelize sets `finished` in a `finally`, so a FAILED commit is
+            // still marked finished and a later rollback would throw.
+            this.finished = "commit";
+            if (commitFails) throw new Error("commit failed");
+        },
+        async rollback() {
+            if (this.finished) {
+                throw new Error(
+                    `Transaction cannot be rolled back because it has been finished with state: ${this.finished}`
+                );
+            }
+            this.rollbacks += 1;
+            this.finished = "rollback";
+        }
+    };
+}
+
+const saved = {};
+function patch(object, key, value) {
+    const id = `${object === ServerConfig ? "cfg" : object === Queue ? "queue" : object === db.sequelize ? "db" : object === UserLookupService ? "lookup" : "repo"}:${key}`;
+    if (!(id in saved)) saved[id] = [object, key, object[key]];
+    object[key] = value;
+}
+
+function bookingRow(overrides = {}) {
+    return {
+        id: 11,
+        flightId: 3,
+        userId: 7,
+        status: "initiated",
+        noOfSeats: 2,
+        totalCost: 4000,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        ...overrides
+    };
+}
+
+beforeEach(() => {
+    nock.cleanAll();
+    patch(ServerConfig, "FLIGHT_SERVICE", FLIGHT_SERVICE);
+    patch(ServerConfig, "GATEWAY_INTERNAL_URL", GATEWAY);
+    patch(ServerConfig, "BOOKING_EXPIRY_MS", 300000);
+    // Never touch a real broker from a unit test.
+    patch(Queue, "sendData", async () => true);
+});
+
+afterEach(() => {
+    for (const [object, key, value] of Object.values(saved)) object[key] = value;
+    for (const key of Object.keys(saved)) delete saved[key];
+    nock.cleanAll();
+});
+
+afterAll(() => {
+    nock.cleanAll();
+    nock.enableNetConnect();
+});
+
+describe("createBooking", () => {
+    it("reserves seats with an explicit dec: 1 and bills seats x price", async () => {
+        const transaction = fakeTransaction();
+        patch(db.sequelize, "transaction", async () => transaction);
+
+        let created;
+        patch(BookingRepository.prototype, "createBooking", async (data) => {
+            created = data;
+            return bookingRow({ totalCost: data.totalCost });
+        });
+
+        let seatBody;
+        nock(FLIGHT_SERVICE)
+            .get("/api/v1/flights/3")
+            .reply(200, { success: true, data: { id: 3, price: 2000, totalSeats: 150 }, error: {} })
+            .patch("/api/v1/flights/3/seats", (body) => { seatBody = body; return true; })
+            .reply(200, { success: true, data: {}, error: {} });
+
+        const booking = await BookingService.createBooking({ flightId: 3, userId: 7, noOfSeats: 2 });
+
+        expect(seatBody).toEqual({ seats: 2, dec: 1 });
+        expect(created.totalCost).toBe(4000);
+        expect(booking.totalCost).toBe(4000);
+        expect(transaction.commits).toBe(1);
+    });
+
+    it("compensates with dec: 0 when the commit fails, then rethrows", async () => {
+        const transaction = fakeTransaction({ commitFails: true });
+        patch(db.sequelize, "transaction", async () => transaction);
+        patch(BookingRepository.prototype, "createBooking", async () => bookingRow());
+
+        const seatCalls = [];
+        nock(FLIGHT_SERVICE)
+            .get("/api/v1/flights/3")
+            .reply(200, { success: true, data: { id: 3, price: 2000, totalSeats: 150 }, error: {} })
+            .patch("/api/v1/flights/3/seats", (body) => { seatCalls.push(body); return true; })
+            .times(2)
+            .reply(200, { success: true, data: {}, error: {} });
+
+        await expect(
+            BookingService.createBooking({ flightId: 3, userId: 7, noOfSeats: 2 })
+        ).rejects.toThrow("commit failed");
+
+        expect(seatCalls).toEqual([{ seats: 2, dec: 1 }, { seats: 2, dec: 0 }]);
+    });
+
+    it("does not restore seats that were never reserved", async () => {
+        const transaction = fakeTransaction();
+        patch(db.sequelize, "transaction", async () => transaction);
+        patch(BookingRepository.prototype, "createBooking", async () => { throw new Error("insert failed"); });
+
+        let seatCalls = 0;
+        nock(FLIGHT_SERVICE)
+            .get("/api/v1/flights/3")
+            .reply(200, { success: true, data: { id: 3, price: 2000, totalSeats: 150 }, error: {} })
+            .patch("/api/v1/flights/3/seats")
+            .reply(200, () => { seatCalls += 1; return { success: true }; });
+
+        await expect(
+            BookingService.createBooking({ flightId: 3, userId: 7, noOfSeats: 2 })
+        ).rejects.toThrow("insert failed");
+
+        expect(seatCalls).toBe(0);
+        expect(transaction.rollbacks).toBe(1);
+    });
+});
+
+describe("makePayment", () => {
+    it("returns the booking re-read AFTER the commit", async () => {
+        const transaction = fakeTransaction();
+        patch(db.sequelize, "transaction", async () => transaction);
+
+        const reads = [];
+        patch(BookingRepository.prototype, "get", async (id, tx) => {
+            reads.push({ afterCommit: transaction.finished === "commit", tx });
+            return bookingRow({ status: transaction.finished === "commit" ? "booked" : "initiated" });
+        });
+        patch(BookingRepository.prototype, "update", async () => [1]);
+        patch(UserLookupService, "getUserEmail", async () => "owner@example.com");
+
+        const result = await BookingService.makePayment({ bookingId: 11, userId: 7, totalCost: 4000 });
+
+        expect(reads).toHaveLength(2);
+        expect(reads[0].afterCommit).toBe(false);
+        expect(reads[0].tx).toBe(transaction);
+        // The second read happens after the commit and outside the transaction,
+        // so it can only see committed state.
+        expect(reads[1].afterCommit).toBe(true);
+        expect(reads[1].tx).toBeUndefined();
+        expect(result.status).toBe("booked");
+    });
+
+    it("names totalCost when the amount mismatches and leaves the status alone", async () => {
+        const transaction = fakeTransaction();
+        patch(db.sequelize, "transaction", async () => transaction);
+        patch(BookingRepository.prototype, "get", async () => bookingRow({ totalCost: 4000 }));
+
+        let updates = 0;
+        patch(BookingRepository.prototype, "update", async () => { updates += 1; return [1]; });
+
+        await expect(
+            BookingService.makePayment({ bookingId: 11, userId: 7, totalCost: 1 })
+        ).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining("totalCost") });
+
+        expect(updates).toBe(0);
+        expect(transaction.rollbacks).toBe(1);
+    });
+
+    it("names userId when the owner mismatches", async () => {
+        const transaction = fakeTransaction();
+        patch(db.sequelize, "transaction", async () => transaction);
+        patch(BookingRepository.prototype, "get", async () => bookingRow({ userId: 7 }));
+        patch(BookingRepository.prototype, "update", async () => [1]);
+
+        await expect(
+            BookingService.makePayment({ bookingId: 11, userId: 99, totalCost: 4000 })
+        ).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining("userId") });
+    });
+
+    it("notifies the booking OWNER, resolved through the Gateway lookup", async () => {
+        const transaction = fakeTransaction();
+        patch(db.sequelize, "transaction", async () => transaction);
+        patch(BookingRepository.prototype, "get", async () => bookingRow({ userId: 42 }));
+        patch(BookingRepository.prototype, "update", async () => [1]);
+
+        nock(GATEWAY)
+            .get("/api/v1/internal/users/42")
+            .reply(200, { success: true, data: { id: 42, email: "owner42@example.com" }, error: {} });
+
+        const published = [];
+        patch(Queue, "sendData", async (payload) => { published.push(payload); return true; });
+
+        await BookingService.makePayment({ bookingId: 11, userId: 42, totalCost: 4000 });
+
+        expect(published).toHaveLength(1);
+        expect(published[0].recipientEmail).toBe("owner42@example.com");
+    });
+
+    it("still succeeds when the recipient cannot be resolved or the queue fails", async () => {
+        const transaction = fakeTransaction();
+        patch(db.sequelize, "transaction", async () => transaction);
+        patch(BookingRepository.prototype, "get", async () => bookingRow());
+        patch(BookingRepository.prototype, "update", async () => [1]);
+
+        // Unresolvable recipient: the lookup 404s, so no publish is attempted.
+        nock(GATEWAY).get("/api/v1/internal/users/7").reply(404, { success: false, data: {}, error: {} });
+        let publishes = 0;
+        patch(Queue, "sendData", async () => { publishes += 1; throw new Error("no channel"); });
+
+        await expect(
+            BookingService.makePayment({ bookingId: 11, userId: 7, totalCost: 4000 })
+        ).resolves.toMatchObject({ id: 11 });
+        expect(publishes).toBe(0);
+
+        // Resolvable recipient but a dead broker: the payment still succeeds.
+        nock(GATEWAY)
+            .get("/api/v1/internal/users/7")
+            .reply(200, { success: true, data: { id: 7, email: "owner@example.com" }, error: {} });
+
+        await expect(
+            BookingService.makePayment({ bookingId: 11, userId: 7, totalCost: 4000 })
+        ).resolves.toMatchObject({ id: 11 });
+        expect(publishes).toBe(1);
+    });
+
+    it("cancels an expired booking and reports 400 'expired'", async () => {
+        patch(ServerConfig, "BOOKING_EXPIRY_MS", 1000);
+        const transactions = [];
+        patch(db.sequelize, "transaction", async () => {
+            const tx = fakeTransaction();
+            transactions.push(tx);
+            return tx;
+        });
+
+        const stale = bookingRow({ createdAt: new Date(Date.now() - 60000).toISOString() });
+        patch(BookingRepository.prototype, "get", async () => stale);
+        const updates = [];
+        patch(BookingRepository.prototype, "update", async (id, data) => { updates.push(data); return [1]; });
+
+        let seatBody;
+        nock(FLIGHT_SERVICE)
+            .patch("/api/v1/flights/3/seats", (body) => { seatBody = body; return true; })
+            .reply(200, { success: true, data: {}, error: {} });
+
+        await expect(
+            BookingService.makePayment({ bookingId: 11, userId: 7, totalCost: 4000 })
+        ).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining("expired") });
+
+        expect(seatBody).toEqual({ seats: 2, dec: 0 });
+        expect(updates).toEqual([{ status: "cancelled" }]);
+        // The payment transaction rolled back; the cancellation committed.
+        expect(transactions[0].rollbacks).toBe(1);
+        expect(transactions[1].commits).toBe(1);
+    });
+});
+
+describe("cancelBooking", () => {
+    it("restores the booking's seats with dec: 0 and commits", async () => {
+        const transaction = fakeTransaction();
+        patch(db.sequelize, "transaction", async () => transaction);
+        patch(BookingRepository.prototype, "get", async () => bookingRow({ noOfSeats: 3 }));
+        const updates = [];
+        patch(BookingRepository.prototype, "update", async (id, data) => { updates.push(data); return [1]; });
+
+        let seatBody;
+        nock(FLIGHT_SERVICE)
+            .patch("/api/v1/flights/3/seats", (body) => { seatBody = body; return true; })
+            .reply(200, { success: true, data: {}, error: {} });
+
+        await expect(BookingService.cancelBooking(11)).resolves.toBe(true);
+
+        expect(seatBody).toEqual({ seats: 3, dec: 0 });
+        expect(updates).toEqual([{ status: "cancelled" }]);
+        expect(transaction.commits).toBe(1);
+    });
+
+    it("commits the cancellation even when the seat restore fails", async () => {
+        const transaction = fakeTransaction();
+        patch(db.sequelize, "transaction", async () => transaction);
+        patch(BookingRepository.prototype, "get", async () => bookingRow());
+        const updates = [];
+        patch(BookingRepository.prototype, "update", async (id, data) => { updates.push(data); return [1]; });
+
+        nock(FLIGHT_SERVICE).patch("/api/v1/flights/3/seats").replyWithError({ code: "ECONNREFUSED" });
+
+        await expect(BookingService.cancelBooking(11)).resolves.toBe(true);
+
+        expect(updates).toEqual([{ status: "cancelled" }]);
+        expect(transaction.commits).toBe(1);
+        expect(transaction.rollbacks).toBe(0);
+    });
+});
+
+describe("getBookingsByUser", () => {
+    it("asks for at most 100 rows and enriches one request per DISTINCT flightId", async () => {
+        let seenArgs;
+        patch(BookingRepository.prototype, "getByUserId", async (userId, limit) => {
+            seenArgs = { userId, limit };
+            return [
+                bookingRow({ id: 1, flightId: 3 }),
+                bookingRow({ id: 2, flightId: 3 }),
+                bookingRow({ id: 3, flightId: 4 })
+            ];
+        });
+
+        let flight3Calls = 0;
+        let flight4Calls = 0;
+        nock(FLIGHT_SERVICE)
+            .get("/api/v1/flights/3")
+            .reply(200, () => { flight3Calls += 1; return { success: true, data: { id: 3, flightNumber: "AI-1" }, error: {} }; })
+            .get("/api/v1/flights/4")
+            .reply(200, () => { flight4Calls += 1; return { success: true, data: { id: 4, flightNumber: "AI-2" }, error: {} }; });
+
+        const bookings = await BookingService.getBookingsByUser(7);
+
+        expect(seenArgs).toEqual({ userId: 7, limit: 100 });
+        // Three bookings, two distinct flights, two requests.
+        expect(flight3Calls).toBe(1);
+        expect(flight4Calls).toBe(1);
+        expect(bookings.map((b) => b.flight.flightNumber)).toEqual(["AI-1", "AI-1", "AI-2"]);
+    });
+
+    it("omits `flight` for a failed lookup and still returns the bookings", async () => {
+        patch(BookingRepository.prototype, "getByUserId", async () => [
+            bookingRow({ id: 1, flightId: 3 }),
+            bookingRow({ id: 2, flightId: 4 })
+        ]);
+
+        nock(FLIGHT_SERVICE)
+            .get("/api/v1/flights/3")
+            .replyWithError({ code: "ECONNREFUSED" })
+            .get("/api/v1/flights/4")
+            .reply(200, { success: true, data: { id: 4, flightNumber: "AI-2" }, error: {} });
+
+        const bookings = await BookingService.getBookingsByUser(7);
+
+        expect(bookings).toHaveLength(2);
+        expect("flight" in bookings[0]).toBe(false);
+        expect(bookings[0].id).toBe(1);
+        expect(bookings[1].flight.flightNumber).toBe("AI-2");
+    });
+
+    it("returns an empty array without any flight lookup when the user has no bookings", async () => {
+        patch(BookingRepository.prototype, "getByUserId", async () => []);
+        // No nock interceptor is registered: any outbound request would fail.
+        await expect(BookingService.getBookingsByUser(7)).resolves.toEqual([]);
+    });
+});
