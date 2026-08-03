@@ -1,9 +1,11 @@
 const express = require("express");
 
-const { InfoController } = require("../../controllers")
+const { HealthController, InfoController } = require("../../controllers")
 const bookingRoutes = require("./booking_routes");
 
 const router = express.Router();
+
+router.get("/health", HealthController.health);
 
 // /api/v1/info
 router.get("/info", InfoController.info);

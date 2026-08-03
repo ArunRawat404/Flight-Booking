@@ -1,11 +1,14 @@
+"use strict";
+
 const { StatusCodes } = require("http-status-codes");
 
 const { BookingService } = require("../services");
-const { SuccessResponse, ErrorResponse } = require("../utils/common");
-const { message } = require("../utils/common/error_response");
+const { successResponse, errorResponse } = require("../utils/common");
+const IdempotencyStore = require("../utils/common/idempotency_store");
 
-// for storing idempotency key
-const inMemDb = {};
+function statusFor(error) {
+    return error?.statusCode ?? StatusCodes.INTERNAL_SERVER_ERROR;
+}
 
 async function createBooking(req, res) {
     try {
@@ -14,46 +17,69 @@ async function createBooking(req, res) {
             userId: req.body.userId,
             noOfSeats: req.body.noOfSeats
         });
-        SuccessResponse.data = response;
-        return res.status(StatusCodes.OK)
-            .json(SuccessResponse);
+        return res.status(StatusCodes.CREATED)
+            .json(successResponse(response, "Successfully created the booking"));
     } catch (error) {
-        ErrorResponse.error = error;
-        return res.status(StatusCodes.INTERNAL_SERVER_ERROR)
-            .json(ErrorResponse);
+        return res.status(statusFor(error))
+            .json(errorResponse(error, "Something went wrong while creating the booking"));
+    }
+}
+
+async function getBookings(req, res) {
+    try {
+        const bookings = await BookingService.getBookingsByUser(Number(req.query.userId));
+        return res.status(StatusCodes.OK)
+            .json(successResponse(bookings, "Successfully fetched the bookings"));
+    } catch (error) {
+        return res.status(statusFor(error))
+            .json(errorResponse(error, "Something went wrong while fetching the bookings"));
     }
 }
 
 async function makePayment(req, res) {
+    const idempotencyKey = req.headers["x-idempotency-key"];
+
+    if (typeof idempotencyKey !== "string" || idempotencyKey.trim() === "") {
+        return res.status(StatusCodes.BAD_REQUEST)
+            .json(errorResponse(
+                {
+                    explanation: "The 'x-idempotency-key' header is missing: send a key generated once per payment attempt",
+                    statusCode: StatusCodes.BAD_REQUEST
+                },
+                "Something went wrong while making the payment"
+            ));
+    }
+
+    if (IdempotencyStore.has(idempotencyKey)) {
+        return res.status(StatusCodes.BAD_REQUEST)
+            .json(errorResponse(
+                {
+                    explanation: "Cannot retry a successful payment: this idempotency key has already been used",
+                    statusCode: StatusCodes.BAD_REQUEST
+                },
+                "Something went wrong while making the payment"
+            ));
+    }
+
     try {
-        const idempotencyKey = req.headers["x-idempotency-key"];
-        // client don't send idempotency key
-        if (!idempotencyKey) {
-            return res.status(StatusCodes.BAD_REQUEST)
-                .json({ message: "Idempotency key missing" });
-        }
-        // if same key is already present
-        if (inMemDb[idempotencyKey]) {
-            return res.status(StatusCodes.BAD_REQUEST)
-                .json({ message: "Cannot retry on a successful payment" });
-        }
-        const response = await BookingService.makePayment({
+        const booking = await BookingService.makePayment({
             totalCost: req.body.totalCost,
             userId: req.body.userId,
             bookingId: req.body.bookingId
         });
-        inMemDb[idempotencyKey] = idempotencyKey;
-        SuccessResponse.data = response;
+
+        IdempotencyStore.record(idempotencyKey);
+
         return res.status(StatusCodes.OK)
-            .json(SuccessResponse);
+            .json(successResponse(booking, "Successfully completed the payment"));
     } catch (error) {
-        ErrorResponse.error = error;
-        return res.status(StatusCodes.INTERNAL_SERVER_ERROR)
-            .json(ErrorResponse);
+        return res.status(statusFor(error))
+            .json(errorResponse(error, "Something went wrong while making the payment"));
     }
 }
 
 module.exports = {
     createBooking,
+    getBookings,
     makePayment
 }
