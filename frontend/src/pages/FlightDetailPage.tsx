@@ -3,7 +3,7 @@ import { ArrowLeft, Plane, Clock, Tag, Users, Building2, ArrowRight, AlertCircle
 import { useRoute, useNavigate, matchRoute } from '@/lib/router';
 import { api } from '@/lib/api';
 import type { Flight } from '@/types';
-import { formatTime, formatDate, formatDuration, durationMinutes, formatCurrency, formatDateLong } from '@/lib/format';
+import { formatTime, formatDuration, durationMinutes, formatCurrency, formatDateLong } from '@/lib/format';
 import { ErrorBanner, EmptyState } from '@/components/Feedback';
 import { useAuth } from '@/lib/auth';
 
@@ -17,6 +17,7 @@ export function FlightDetailPage() {
   const [flight, setFlight] = useState<Flight | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [loadFailed, setLoadFailed] = useState(false);
   const [seats, setSeats] = useState(travelers);
   const [booking, setBooking] = useState(false);
 
@@ -25,8 +26,15 @@ export function FlightDetailPage() {
     setLoading(true);
     api.getFlight(id).then((res) => {
       setLoading(false);
-      if (res.success) setFlight(res.data);
-      else setError(res.message);
+      if (res.success) {
+        setFlight(res.data);
+        setLoadFailed(false);
+        setError('');
+      } else {
+        setFlight(null);
+        setLoadFailed(true);
+        setError(res.message);
+      }
     });
   }, [id]);
 
@@ -58,7 +66,7 @@ export function FlightDetailPage() {
     );
   }
 
-  if (error || !flight) {
+  if (loadFailed || !flight) {
     return (
       <div className="min-h-screen bg-sky-50 pt-20 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
         {error && <ErrorBanner message={error} />}
@@ -74,8 +82,10 @@ export function FlightDetailPage() {
 
   const dur = durationMinutes(flight.departureTime, flight.arrivalTime);
   const total = flight.price * seats;
-  const depCity = flight.departureAirport?.city?.name ?? '';
-  const arrCity = flight.arrivalAirport?.city?.name ?? '';
+  const depCity = flight.departureAirport?.city?.name ?? flight.departureAirportId;
+  const arrCity = flight.arrivalAirport?.city?.name ?? flight.arrivalAirportId;
+  const airplaneModel = flight.airplaneDetails?.modelNumber ?? 'Aircraft details unavailable';
+  const capacity = flight.airplaneDetails?.capacity;
 
   return (
     <div className="min-h-screen bg-sky-50 pt-20">
@@ -93,7 +103,9 @@ export function FlightDetailPage() {
             </div>
             <div>
               <h1 className="font-display font-bold text-xl text-ink-900">{flight.flightNumber}</h1>
-              <p className="text-sm text-ink-400">{flight.airplaneDetails?.modelNumber ?? 'Aircraft'} · {flight.airplaneDetails?.capacity ?? ''} seats capacity</p>
+              <p className="text-sm text-ink-400">
+                {airplaneModel}{capacity !== undefined ? ` · ${capacity} seats capacity` : ''}
+              </p>
             </div>
           </div>
 
@@ -102,7 +114,7 @@ export function FlightDetailPage() {
             <div>
               <p className="text-3xl font-display font-bold text-ink-900">{formatTime(flight.departureTime)}</p>
               <p className="text-lg font-semibold text-ink-700 mt-1">{flight.departureAirportId}</p>
-              <p className="text-sm text-ink-500">{flight.departureAirport?.name}</p>
+              <p className="text-sm text-ink-500">{flight.departureAirport?.name ?? ''}</p>
               <p className="text-xs text-ink-400 mt-0.5">{depCity}</p>
               <p className="text-xs text-ink-400 mt-2 flex items-center gap-1"><Calendar className="w-3 h-3" /> {formatDateLong(flight.departureTime)}</p>
             </div>
@@ -120,7 +132,7 @@ export function FlightDetailPage() {
             <div className="text-right">
               <p className="text-3xl font-display font-bold text-ink-900">{formatTime(flight.arrivalTime)}</p>
               <p className="text-lg font-semibold text-ink-700 mt-1">{flight.arrivalAirportId}</p>
-              <p className="text-sm text-ink-500">{flight.arrivalAirport?.name}</p>
+              <p className="text-sm text-ink-500">{flight.arrivalAirport?.name ?? ''}</p>
               <p className="text-xs text-ink-400 mt-0.5">{arrCity}</p>
               <p className="text-xs text-ink-400 mt-2 flex items-center justify-end gap-1"><Calendar className="w-3 h-3" /> {formatDateLong(flight.arrivalTime)}</p>
             </div>

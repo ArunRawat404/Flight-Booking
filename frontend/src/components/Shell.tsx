@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Plane, Menu, X, User as UserIcon, LogOut, Ticket, Settings, ChevronDown } from 'lucide-react';
+import { Plane, Menu, X, LogOut, Ticket, Settings, ChevronDown } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useRoute, useNavigate, matchRoute } from '@/lib/router';
-import { isDemoMode, getApiBase } from '@/lib/api';
+import { isDemoMode } from '@/lib/api';
 
 export function Header() {
   const { user, signOut, hasRole } = useAuth();
@@ -29,7 +29,7 @@ export function Header() {
     { label: 'Flights', path: '/search', match: '/search' },
     { label: 'My Trips', path: '/bookings', match: '/bookings' },
   ];
-  if (hasRole('admin') || hasRole('flight_company')) {
+  if (hasRole('admin')) {
     links.push({ label: 'Admin', path: '/admin', match: '/admin' });
   }
 

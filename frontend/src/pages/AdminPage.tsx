@@ -75,9 +75,14 @@ function FlightsAdmin() {
     setLoading(true);
     Promise.all([api.getFlights(), api.getAirplanes(), api.getAirports()]).then(([f, a, ap]) => {
       setLoading(false);
+      const messages: string[] = [];
       if (f.success) setFlights(f.data);
+      else { setFlights([]); messages.push(f.message); }
       if (a.success) setAirplanes(a.data);
+      else { setAirplanes([]); messages.push(a.message); }
       if (ap.success) setAirports(ap.data);
+      else { setAirports([]); messages.push(ap.message); }
+      setError(messages.join('; '));
     });
   };
 
@@ -119,10 +124,11 @@ function FlightsAdmin() {
         </button>
       </div>
 
+      {error && <ErrorBanner message={error} />}
+
       {showForm && (
         <form onSubmit={create} className="card p-6 animate-fade-down">
           <h3 className="font-display font-semibold text-ink-900 mb-4">Create new flight</h3>
-          {error && <div className="mb-4"><ErrorBanner message={error} /></div>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div><label className="label">Flight number</label><input required value={form.flightNumber} onChange={(e) => setForm({ ...form, flightNumber: e.target.value })} className="input" placeholder="UK 808" /></div>
             <div><label className="label">Aircraft</label>
@@ -191,20 +197,31 @@ function AirplanesAdmin() {
   const [model, setModel] = useState('');
   const [capacity, setCapacity] = useState('');
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
-  const load = () => { setLoading(true); api.getAirplanes().then((r) => { setLoading(false); if (r.success) setItems(r.data); }); };
+  const load = () => {
+    setLoading(true);
+    api.getAirplanes().then((r) => {
+      setLoading(false);
+      if (r.success) { setError(''); setItems(r.data); }
+      else { setItems([]); setError(r.message); }
+    });
+  };
   useEffect(() => { load(); }, []);
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
+    setError('');
     const res = await api.createAirplane({ modelNumber: model, capacity: Number(capacity) });
     setSaving(false);
     if (res.success) { setShowForm(false); setModel(''); setCapacity(''); load(); }
+    else setError(res.message);
   };
 
   const remove = async (id: number) => {
-    await api.deleteAirplane(id);
+    const res = await api.deleteAirplane(id);
+    if (!res.success) setError(res.message);
     load();
   };
 
@@ -224,8 +241,10 @@ function AirplanesAdmin() {
       }
       headers={['Model', 'Capacity']}
       rows={items.map((a) => [a.modelNumber, String(a.capacity)])}
+      ids={items.map((a) => a.id)}
       onDelete={remove}
       emptyText="No aircraft yet"
+      error={error}
     />
   );
 }
@@ -237,13 +256,21 @@ function AirportsAdmin() {
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ name: '', code: '', address: '', cityId: '' });
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
   const load = () => {
     setLoading(true);
     Promise.all([api.getAirports(), api.getCities()]).then(([ap, c]) => {
       setLoading(false);
+      const messages: string[] = [];
       if (ap.success) setItems(ap.data);
+      else { setItems([]); messages.push(ap.message); }
       if (c.success) setCities(c.data);
+      else {
+        setCities([]);
+        messages.push(c.message);
+      }
+      setError(messages.join('; '));
     });
   };
   useEffect(() => { load(); }, []);
@@ -251,12 +278,18 @@ function AirportsAdmin() {
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
+    setError('');
     const res = await api.createAirport({ ...form, cityId: Number(form.cityId) });
     setSaving(false);
     if (res.success) { setShowForm(false); setForm({ name: '', code: '', address: '', cityId: '' }); load(); }
+    else setError(res.message);
   };
 
-  const remove = async (id: number) => { await api.deleteAirport(id); load(); };
+  const remove = async (id: number) => {
+    const res = await api.deleteAirport(id);
+    if (!res.success) setError(res.message);
+    load();
+  };
 
   return (
     <AdminList
@@ -265,6 +298,7 @@ function AirportsAdmin() {
       loading={loading}
       showForm={showForm}
       onToggle={() => setShowForm((s) => !s)}
+      error={error}
       form={
         <form onSubmit={create} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div><label className="label">Name</label><input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input" placeholder="Chhatrapati Shivaji Intl" /></div>
@@ -272,7 +306,7 @@ function AirportsAdmin() {
           <div><label className="label">Address</label><input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} className="input" placeholder="Mumbai, MH" /></div>
           <div><label className="label">City</label>
             <select required value={form.cityId} onChange={(e) => setForm({ ...form, cityId: e.target.value })} className="input">
-              <option value="">Select city</option>
+              <option value="">{cities.length ? 'Select city' : 'No cities available'}</option>
               {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>
@@ -281,6 +315,7 @@ function AirportsAdmin() {
       }
       headers={['Code', 'Name', 'City']}
       rows={items.map((a) => [a.code, a.name, a.city?.name ?? `#${a.cityId}`])}
+      ids={items.map((a) => a.id)}
       onDelete={remove}
       emptyText="No airports yet"
     />
@@ -293,19 +328,33 @@ function CitiesAdmin() {
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState('');
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
-  const load = () => { setLoading(true); api.getCities().then((r) => { setLoading(false); if (r.success) setItems(r.data); }); };
+  const load = () => {
+    setLoading(true);
+    api.getCities().then((r) => {
+      setLoading(false);
+      if (r.success) { setError(''); setItems(r.data); }
+      else { setItems([]); setError(r.message); }
+    });
+  };
   useEffect(() => { load(); }, []);
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
+    setError('');
     const res = await api.createCity(name);
     setSaving(false);
     if (res.success) { setShowForm(false); setName(''); load(); }
+    else setError(res.message);
   };
 
-  const remove = async (id: number) => { await api.deleteCity(id); load(); };
+  const remove = async (id: number) => {
+    const res = await api.deleteCity(id);
+    if (!res.success) setError(res.message);
+    load();
+  };
 
   return (
     <div className="space-y-4">
@@ -315,6 +364,7 @@ function CitiesAdmin() {
           {showForm ? <><X className="w-4 h-4" /> Close</> : <><Plus className="w-4 h-4" /> Add city</>}
         </button>
       </div>
+      {error && <ErrorBanner message={error} />}
       {showForm && (
         <form onSubmit={create} className="card p-6 animate-fade-down">
           <div className="flex flex-col sm:flex-row gap-4 items-end">
@@ -397,9 +447,12 @@ function RolesAdmin() {
   );
 }
 
-function AdminList({ title, count, loading, showForm, onToggle, form, headers, rows, onDelete, emptyText }: {
+function AdminList({ title, count, loading, showForm, onToggle, form, headers, rows, ids, onDelete, emptyText, error }: {
   title: string; count: number; loading: boolean; showForm: boolean; onToggle: () => void;
-  form: React.ReactNode; headers: string[]; rows: string[][]; onDelete: (id: number) => void; emptyText: string;
+  form: React.ReactNode; headers: string[]; rows: string[][];
+  /** Record ids parallel to `rows`; the delete call needs the record's own id, not its row position. */
+  ids: number[];
+  onDelete: (id: number) => void; emptyText: string; error?: string;
 }) {
   return (
     <div className="space-y-4">
@@ -409,6 +462,7 @@ function AdminList({ title, count, loading, showForm, onToggle, form, headers, r
           {showForm ? <><X className="w-4 h-4" /> Close</> : <><Plus className="w-4 h-4" /> Add</>}
         </button>
       </div>
+      {error && <ErrorBanner message={error} />}
       {showForm && <div className="card p-6 animate-fade-down">{form}</div>}
       {loading ? (
         <div className="card p-8 text-center text-ink-400"><Loader2 className="w-6 h-6 animate-spin mx-auto" /></div>
@@ -423,9 +477,12 @@ function AdminList({ title, count, loading, showForm, onToggle, form, headers, r
               </thead>
               <tbody className="divide-y divide-ink-100">
                 {rows.map((row, i) => (
-                  <tr key={i} className="hover:bg-sky-50/50">
+                  <tr key={ids[i] ?? i} className="hover:bg-sky-50/50">
                     {row.map((cell, j) => <Td key={j}>{cell}</Td>)}
-                    <Td><button onClick={() => onDelete(i)} className="text-ink-400 hover:text-danger-600 transition"><Trash2 className="w-4 h-4" /></button></Td>
+                    <Td>
+                      {}
+                      <button onClick={() => onDelete(ids[i])} className="text-ink-400 hover:text-danger-600 transition"><Trash2 className="w-4 h-4" /></button>
+                    </Td>
                   </tr>
                 ))}
               </tbody>

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Ticket, Plane, ArrowRight, Clock, Tag, Users, Calendar, AlertCircle, Loader2 } from 'lucide-react';
+import { Ticket, Plane, ArrowRight, Clock, Tag, Users, AlertCircle } from 'lucide-react';
 import { useNavigate } from '@/lib/router';
 import { api } from '@/lib/api';
 import type { Booking } from '@/types';
 import { useAuth } from '@/lib/auth';
-import { formatTime, formatDate, formatDuration, durationMinutes, formatCurrency, formatDateLong, bookingStatusColor } from '@/lib/format';
+import { formatTime, formatDuration, durationMinutes, formatCurrency, formatDateLong, bookingStatusColor } from '@/lib/format';
 import { ErrorBanner, EmptyState } from '@/components/Feedback';
 
 export function BookingsPage() {
@@ -21,8 +21,13 @@ export function BookingsPage() {
     }
     api.getBookings(user.id).then((res) => {
       setLoading(false);
-      if (res.success) setBookings(res.data);
-      else setError(res.message);
+      if (res.success) {
+        setError('');
+        setBookings(res.data);
+      } else {
+        setBookings([]);
+        setError(res.message);
+      }
     });
   }, [user, nav]);
 
@@ -48,6 +53,13 @@ export function BookingsPage() {
               </div>
             ))}
           </div>
+        ) : error ? (
+          <EmptyState
+            icon={<AlertCircle className="w-7 h-7" />}
+            title="Couldn't load your trips"
+            description={error}
+            action={<button onClick={() => nav('/search')} className="btn-primary">Search flights</button>}
+          />
         ) : bookings.length === 0 ? (
           <EmptyState
             icon={<Ticket className="w-7 h-7" />}

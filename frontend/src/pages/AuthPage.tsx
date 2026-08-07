@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plane, Mail, Lock, ArrowRight, AlertCircle, Sparkles } from 'lucide-react';
+import { Plane, Mail, Lock, ArrowRight, Sparkles } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useNavigate } from '@/lib/router';
 import { isDemoMode } from '@/lib/api';

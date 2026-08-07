@@ -1,22 +1,42 @@
 import { useState } from 'react';
 import { Server, Save, CheckCircle2, AlertTriangle, Sparkles, Trash2, Info } from 'lucide-react';
-import { getApiBase, setApiBase, isDemoMode } from '@/lib/api';
+import { getApiBase, getApiBaseSource, setApiBase, isDemoMode } from '@/lib/api';
+import type { ApiBaseSource } from '@/lib/api';
 import { useNavigate } from '@/lib/router';
+
+const SOURCE_LABEL: Record<ApiBaseSource, string> = {
+  override: 'saved in this browser (overrides VITE_API_BASE_URL)',
+  env: 'from VITE_API_BASE_URL in the frontend .env file',
+  none: 'not configured',
+};
 
 export function SettingsPage() {
   const nav = useNavigate();
   const [url, setUrl] = useState(getApiBase());
   const [saved, setSaved] = useState(false);
+  // Re-read after every save/disconnect so the panel reflects what the app will
+  // actually use, not what it used on first render.
+  const [effective, setEffective] = useState(() => ({
+    base: getApiBase(),
+    source: getApiBaseSource(),
+  }));
+
+  const refresh = () => setEffective({ base: getApiBase(), source: getApiBaseSource() });
 
   const save = () => {
     setApiBase(url);
+    refresh();
     setSaved(true);
     setTimeout(() => setSaved(false), 2500);
   };
 
   const disconnect = () => {
     setApiBase('');
-    setUrl('');
+    // Falls back to VITE_API_BASE_URL if one is configured, so the input is
+    // repopulated from whatever now takes effect rather than blanked.
+    const next = getApiBase();
+    setUrl(next);
+    refresh();
     setSaved(true);
     setTimeout(() => setSaved(false), 2500);
   };
@@ -38,15 +58,27 @@ export function SettingsPage() {
             </div>
           </div>
 
-          {isDemoMode() ? (
+          {effective.source === 'none' ? (
             <div className="flex items-start gap-2.5 rounded-xl bg-gold-50 border border-gold-100 px-4 py-3 text-sm text-gold-800 mb-4">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-              <p>Demo mode is active — the app is showing sample data. Enter your API Gateway URL below to connect to your live backend.</p>
+              <p>
+                Demo mode is active — the app is showing sample data. Enter your API Gateway URL below to connect to your live backend.
+                <br />
+                {}
+                <span className="text-xs text-gold-700">
+                  API base URL in effect: <span className="font-mono">(none)</span> · Source: {SOURCE_LABEL.none}
+                </span>
+              </p>
             </div>
           ) : (
             <div className="flex items-start gap-2.5 rounded-xl bg-success-50 border border-success-100 px-4 py-3 text-sm text-success-700 mb-4">
               <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-              <p>Connected to <span className="font-semibold">{getApiBase()}</span></p>
+              <p>
+                Connected to <span className="font-semibold font-mono">{effective.base}</span>
+                <br />
+                {}
+                <span className="text-xs text-success-600">Source: {SOURCE_LABEL[effective.source]}</span>
+              </p>
             </div>
           )}
 
