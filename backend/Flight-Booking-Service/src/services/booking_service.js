@@ -76,13 +76,29 @@ async function makePayment(data) {
     try {
         const bookingDetails = await bookingRepository.get(data.bookingId, transaction);
 
+        // check the owner and status first, a wrong request should never change the booking
+        if (bookingDetails.userId != data.userId) {
+            throw new AppError(
+                "The userId doesn't match the user this booking belongs to",
+                StatusCodes.BAD_REQUEST
+            );
+        }
+        if (bookingDetails.status == BOOKED) {
+            throw new AppError("This booking is already paid", StatusCodes.CONFLICT);
+        }
         if (bookingDetails.status == CANCELLED) {
             throw new AppError("The booking has expired", StatusCodes.BAD_REQUEST);
         }
+        if (bookingDetails.totalCost != data.totalCost) {
+            throw new AppError(
+                `The payment amount doesn't match the booking: expected totalCost ${bookingDetails.totalCost}`,
+                StatusCodes.BAD_REQUEST
+            );
+        }
 
         const bookingTime = new Date(bookingDetails.createdAt);
-        const handledAt = new Date();
-        if (handledAt - bookingTime > ServerConfig.BOOKING_EXPIRY_MS) {
+        if (Date.now() - bookingTime > ServerConfig.BOOKING_EXPIRY_MS) {
+            // release the lock on this booking before cancelling it in its own transaction
             await safeRollback(transaction);
             try {
                 await cancelBooking(data.bookingId);
@@ -92,19 +108,6 @@ async function makePayment(data) {
                 );
             }
             throw new AppError("The booking has expired", StatusCodes.BAD_REQUEST);
-        }
-
-        if (bookingDetails.totalCost != data.totalCost) {
-            throw new AppError(
-                `The payment amount doesn't match the booking: expected totalCost ${bookingDetails.totalCost}`,
-                StatusCodes.BAD_REQUEST
-            );
-        }
-        if (bookingDetails.userId != data.userId) {
-            throw new AppError(
-                "The userId doesn't match the user this booking belongs to",
-                StatusCodes.BAD_REQUEST
-            );
         }
 
         // Payment is assumed successful — there is no real payment integration.

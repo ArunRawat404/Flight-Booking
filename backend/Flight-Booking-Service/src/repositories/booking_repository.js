@@ -19,7 +19,12 @@ class BookingRepository extends CrudRepository {
     }
 
     async get(data, transaction) {
-        const response = await Booking.findByPk(data, { transaction: transaction });
+        // inside a transaction the row is read to be changed, so lock it.
+        // Two payments for the same booking will wait for each other.
+        const response = await Booking.findByPk(data, {
+            transaction: transaction,
+            lock: Boolean(transaction)
+        });
         if (!response) {
             throw new AppError("Not able to find the resource", StatusCodes.NOT_FOUND);
         }

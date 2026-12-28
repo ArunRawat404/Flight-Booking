@@ -318,6 +318,29 @@ describe("makePayment", () => {
     });
 });
 
+describe("makePayment never changes a booking it should not", () => {
+    const hourOld = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+
+    it.each([
+        ["a paid booking again", bookingRow({ status: "booked" }), { userId: 7, totalCost: 4000 }, 409],
+        ["an old paid booking again", bookingRow({ status: "booked", createdAt: hourOld }), { userId: 7, totalCost: 4000 }, 409],
+        ["an old paid booking as another user", bookingRow({ status: "booked", createdAt: hourOld }), { userId: 99, totalCost: 1 }, 400],
+        ["an old unpaid booking as another user", bookingRow({ createdAt: hourOld }), { userId: 99, totalCost: 4000 }, 400],
+        ["a cancelled booking", bookingRow({ status: "cancelled" }), { userId: 7, totalCost: 4000 }, 400]
+    ])("paying %s is refused", async (name, row, payment, statusCode) => {
+        patch(db.sequelize, "transaction", async () => fakeTransaction());
+        patch(BookingRepository.prototype, "get", async () => row);
+        let updates = 0;
+        patch(BookingRepository.prototype, "update", async () => { updates += 1; return [1]; });
+
+        await expect(
+            BookingService.makePayment({ bookingId: 11, ...payment })
+        ).rejects.toMatchObject({ statusCode });
+
+        expect(updates).toBe(0);
+    });
+});
+
 describe("cancelBooking", () => {
     it("restores the booking's seats with dec: 0 and commits", async () => {
         const transaction = fakeTransaction();
