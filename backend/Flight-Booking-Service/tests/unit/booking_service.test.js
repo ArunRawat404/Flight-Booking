@@ -10,6 +10,7 @@ const BookingRepository = require("../../src/repositories/booking_repository.js"
 const UserLookupService = require("../../src/services/user_lookup_service.js");
 const db = require("../../src/models");
 const BookingService = require("../../src/services/booking_service.js");
+const { errorResponse } = require("../../src/utils/common");
 
 const FLIGHT_SERVICE = "http://flight-service.test";
 const GATEWAY = "http://gateway.test";
@@ -144,6 +145,47 @@ describe("createBooking", () => {
 
         expect(seatCalls).toBe(0);
         expect(transaction.rollbacks).toBe(1);
+    });
+});
+
+describe("createBooking when the flight service says no", () => {
+    it("passes on the reason and status instead of the raw axios error", async () => {
+        const transaction = fakeTransaction();
+        patch(db.sequelize, "transaction", async () => transaction);
+        patch(BookingRepository.prototype, "createBooking", async () => bookingRow());
+
+        // someone else took the last seat between the two calls
+        nock(FLIGHT_SERVICE)
+            .get("/api/v1/flights/3")
+            .reply(200, { success: true, data: { id: 3, price: 2000, totalSeats: 2 }, error: {} })
+            .patch("/api/v1/flights/3/seats")
+            .reply(400, { success: false, data: {}, error: { explanation: "Not enough remaining seats" } });
+
+        const error = await BookingService.createBooking({ flightId: 3, userId: 7, noOfSeats: 2 }).catch((e) => e);
+
+        expect(error).toMatchObject({ statusCode: 400, explanation: "Not enough remaining seats" });
+        expect(() => JSON.stringify(errorResponse(error))).not.toThrow();
+        expect(transaction.rollbacks).toBe(1);
+    });
+
+    it("gives 404 for a flight that does not exist", async () => {
+        patch(db.sequelize, "transaction", async () => fakeTransaction());
+        nock(FLIGHT_SERVICE)
+            .get("/api/v1/flights/999")
+            .reply(404, { success: false, data: {}, error: { explanation: "The flight you requested is not present" } });
+
+        await expect(
+            BookingService.createBooking({ flightId: 999, userId: 7, noOfSeats: 1 })
+        ).rejects.toMatchObject({ statusCode: 404 });
+    });
+
+    it("gives 503 when the flight service is down", async () => {
+        patch(db.sequelize, "transaction", async () => fakeTransaction());
+        nock(FLIGHT_SERVICE).get("/api/v1/flights/3").replyWithError({ code: "ECONNREFUSED" });
+
+        await expect(
+            BookingService.createBooking({ flightId: 3, userId: 7, noOfSeats: 1 })
+        ).rejects.toMatchObject({ statusCode: 503 });
     });
 });
 

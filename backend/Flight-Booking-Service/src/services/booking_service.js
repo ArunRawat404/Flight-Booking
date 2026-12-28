@@ -1,11 +1,9 @@
-"use strict";
-
-const axios = require("axios");
 const { StatusCodes } = require("http-status-codes");
 
 const AppError = require("../utils/errors/app_error");
 const { BookingRepository } = require("../repositories");
 const { ServerConfig, Queue, Logger } = require("../config");
+const FlightClientService = require("./flight_client_service");
 const UserLookupService = require("./user_lookup_service");
 
 const db = require("../models");
@@ -15,30 +13,9 @@ const { BOOKED, CANCELLED } = Enums.BOOKING_STATUS;
 
 const bookingRepository = new BookingRepository();
 
-/** Every cross-service HTTP call is bounded; a hung upstream must not hang us. */
-const HTTP_TIMEOUT_MS = ServerConfig.FLIGHT_SERVICE_TIMEOUT_MS;
-
 const MAX_BOOKINGS_RETURNED = 100;
 
-const RESERVE_SEATS = 1;
-const RESTORE_SEATS = 0;
-
-function flightUrl(flightId) {
-    return `${ServerConfig.FLIGHT_SERVICE}/api/v1/flights/${flightId}`;
-}
-
-function seatsUrl(flightId) {
-    return `${flightUrl(flightId)}/seats`;
-}
-
-async function updateFlightSeats(flightId, seats, dec) {
-    return axios.patch(
-        seatsUrl(flightId),
-        { seats, dec },
-        { timeout: HTTP_TIMEOUT_MS }
-    );
-}
-
+// Sequelize throws if a finished transaction is rolled back again, and that error would hide the real one
 const settledTransactions = new WeakSet();
 
 async function safeRollback(transaction) {
@@ -58,11 +35,7 @@ async function createBooking(data) {
     let seatsReserved = false;
 
     try {
-        const flight = await axios.get(flightUrl(data.flightId), { timeout: HTTP_TIMEOUT_MS });
-        const flightData = flight.data.data;
-        if (!flightData) {
-            throw new AppError("The flight you requested is not present", StatusCodes.NOT_FOUND);
-        }
+        const flightData = await FlightClientService.getFlight(data.flightId);
         if (data.noOfSeats > flightData.totalSeats) {
             throw new AppError("Not enough seats available", StatusCodes.BAD_REQUEST);
         }
@@ -71,7 +44,7 @@ async function createBooking(data) {
         const bookingPayload = { ...data, totalCost: totalBillingAmount };
         const booking = await bookingRepository.createBooking(bookingPayload, transaction);
 
-        await updateFlightSeats(data.flightId, data.noOfSeats, RESERVE_SEATS);
+        await FlightClientService.reserveSeats(data.flightId, data.noOfSeats);
         seatsReserved = true;
 
         await transaction.commit();
@@ -83,7 +56,7 @@ async function createBooking(data) {
         if (seatsReserved) {
             // The booking row is gone but the seats are not. Put them back.
             try {
-                await updateFlightSeats(data.flightId, data.noOfSeats, RESTORE_SEATS);
+                await FlightClientService.releaseSeats(data.flightId, data.noOfSeats);
                 Logger.info(
                     `Compensated a failed booking: restored ${data.noOfSeats} seat(s) on flight ${data.flightId}`
                 );
@@ -188,7 +161,7 @@ async function cancelBooking(bookingId) {
         }
 
         try {
-            await updateFlightSeats(bookingDetails.flightId, bookingDetails.noOfSeats, RESTORE_SEATS);
+            await FlightClientService.releaseSeats(bookingDetails.flightId, bookingDetails.noOfSeats);
         } catch (seatError) {
             Logger.error(
                 `SEAT LEAK: could not restore ${bookingDetails.noOfSeats} seat(s) on flight ${bookingDetails.flightId} while cancelling booking ${bookingId}: ${seatError.message}`
@@ -249,11 +222,10 @@ async function fetchFlightsFor(bookings) {
     const results = await Promise.all(
         distinctIds.map(async (flightId) => {
             try {
-                const response = await axios.get(flightUrl(flightId), { timeout: HTTP_TIMEOUT_MS });
-                return [flightId, response.data?.data ?? null];
+                return [flightId, await FlightClientService.getFlight(flightId)];
             } catch (error) {
                 Logger.error(
-                    `Could not attach flight ${flightId} to a booking list (${error.code || error.message}); returning the bookings without it`
+                    `Could not attach flight ${flightId} to a booking list (${error.message}); returning the bookings without it`
                 );
                 return [flightId, null];
             }

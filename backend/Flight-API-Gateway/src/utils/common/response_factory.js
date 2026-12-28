@@ -10,33 +10,19 @@ function successResponse(data, message) {
     };
 }
 
+// Only the message and status go to the client. Copying the whole error can leak
+// internal details, and some errors (like axios ones) cannot be converted to JSON.
 function normalizeError(error) {
-    if (error === undefined || error === null) {
-        return { explanation: ERROR_MESSAGE };
-    }
-
     if (typeof error === "string") {
         return { explanation: error };
     }
 
-    if (typeof error !== "object") {
-        return { explanation: String(error) };
-    }
-
-    // Copy own enumerable properties so nothing is shared with the caller's error.
-    const normalized = { ...error };
-
-    const explanation = error.explanation !== undefined && error.explanation !== null
-        ? error.explanation
-        : error.message;
-    normalized.explanation = explanation === undefined || explanation === null
-        ? ERROR_MESSAGE
-        : explanation;
-
-    if (error.statusCode !== undefined && normalized.statusCode === undefined) {
+    const normalized = {
+        explanation: error?.explanation ?? error?.message ?? ERROR_MESSAGE
+    };
+    if (error?.statusCode !== undefined) {
         normalized.statusCode = error.statusCode;
     }
-
     return normalized;
 }
 
