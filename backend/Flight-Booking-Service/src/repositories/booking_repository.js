@@ -6,7 +6,7 @@ const AppError = require("../utils/errors/app_error");
 const { Booking } = require("../models");
 
 const { Enums } = require("../utils/common");
-const { BOOKED, CANCELLED } = Enums.BOOKING_STATUS;
+const { INITIATED, PENDING } = Enums.BOOKING_STATUS;
 
 class BookingRepository extends CrudRepository {
     constructor() {
@@ -57,28 +57,15 @@ class BookingRepository extends CrudRepository {
         return response;
     }
 
-    async cancelOldBooking(timeStamp) {
-        const response = await Booking.update({ status: CANCELLED }, {
+    async getUnpaidBefore(time, limit) {
+        const response = await Booking.findAll({
+            attributes: ["id"],
             where: {
-                [Op.and]: [
-                    {
-                        createdAt: {
-                            [Op.lt]: timeStamp
-                        }
-                    },
-                    {
-                        status: {
-                            [Op.ne]: BOOKED
-                        }
-                    },
-                    {
-                        status: {
-                            [Op.ne]: CANCELLED
-                        }
-                    }
-                ]
-
-            }
+                status: { [Op.in]: [INITIATED, PENDING] },
+                createdAt: { [Op.lt]: time }
+            },
+            order: [["createdAt", "ASC"]],
+            limit: limit
         });
         return response;
     }

@@ -341,40 +341,69 @@ describe("makePayment never changes a booking it should not", () => {
     });
 });
 
-describe("cancelBooking", () => {
-    it("restores the booking's seats with dec: 0 and commits", async () => {
+describe("cancelUnpaidBooking", () => {
+    function setup(row) {
         const transaction = fakeTransaction();
-        patch(db.sequelize, "transaction", async () => transaction);
-        patch(BookingRepository.prototype, "get", async () => bookingRow({ noOfSeats: 3 }));
         const updates = [];
+        patch(db.sequelize, "transaction", async () => transaction);
+        patch(BookingRepository.prototype, "get", async () => row);
         patch(BookingRepository.prototype, "update", async (id, data) => { updates.push(data); return [1]; });
+        return { transaction, updates };
+    }
 
+    it("cancels the booking and returns its seats", async () => {
+        const { transaction, updates } = setup(bookingRow({ noOfSeats: 3 }));
         let seatBody;
         nock(FLIGHT_SERVICE)
             .patch("/api/v1/flights/3/seats", (body) => { seatBody = body; return true; })
             .reply(200, { success: true, data: {}, error: {} });
 
-        await expect(BookingService.cancelBooking(11)).resolves.toBe(true);
+        await expect(BookingService.cancelUnpaidBooking(11)).resolves.toBe(true);
 
         expect(seatBody).toEqual({ seats: 3, dec: 0 });
         expect(updates).toEqual([{ status: "cancelled" }]);
         expect(transaction.commits).toBe(1);
     });
 
-    it("commits the cancellation even when the seat restore fails", async () => {
-        const transaction = fakeTransaction();
-        patch(db.sequelize, "transaction", async () => transaction);
-        patch(BookingRepository.prototype, "get", async () => bookingRow());
-        const updates = [];
-        patch(BookingRepository.prototype, "update", async (id, data) => { updates.push(data); return [1]; });
+    it("does not touch a booking that got paid in the meantime", async () => {
+        const { updates } = setup(bookingRow({ status: "booked" }));
 
+        await expect(BookingService.cancelUnpaidBooking(11)).resolves.toBe(false);
+
+        expect(updates).toEqual([]);
+    });
+
+    it("rolls back when the seats cannot be returned, so the next run can retry", async () => {
+        const { transaction } = setup(bookingRow());
         nock(FLIGHT_SERVICE).patch("/api/v1/flights/3/seats").replyWithError({ code: "ECONNREFUSED" });
 
-        await expect(BookingService.cancelBooking(11)).resolves.toBe(true);
+        await expect(BookingService.cancelUnpaidBooking(11)).rejects.toMatchObject({ statusCode: 503 });
 
-        expect(updates).toEqual([{ status: "cancelled" }]);
+        expect(transaction.commits).toBe(0);
+        expect(transaction.rollbacks).toBe(1);
+    });
+
+    it("still cancels when the flight does not exist anymore", async () => {
+        const { transaction } = setup(bookingRow());
+        nock(FLIGHT_SERVICE).patch("/api/v1/flights/3/seats").reply(404, { success: false, data: {}, error: {} });
+
+        await expect(BookingService.cancelUnpaidBooking(11)).resolves.toBe(true);
+
         expect(transaction.commits).toBe(1);
-        expect(transaction.rollbacks).toBe(0);
+    });
+});
+
+describe("cancelExpiredBookings", () => {
+    it("continues with the other bookings when one of them fails", async () => {
+        patch(db.sequelize, "transaction", async () => fakeTransaction());
+        patch(BookingRepository.prototype, "getUnpaidBefore", async () => [{ id: 1 }, { id: 2 }]);
+        patch(BookingRepository.prototype, "get", async (id) => bookingRow({ id, flightId: id }));
+        patch(BookingRepository.prototype, "update", async () => [1]);
+        nock(FLIGHT_SERVICE)
+            .patch("/api/v1/flights/1/seats").replyWithError({ code: "ECONNREFUSED" })
+            .patch("/api/v1/flights/2/seats").reply(200, { success: true, data: {}, error: {} });
+
+        await expect(BookingService.cancelExpiredBookings()).resolves.toBe(1);
     });
 });
 

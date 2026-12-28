@@ -14,6 +14,7 @@ const { BOOKED, CANCELLED } = Enums.BOOKING_STATUS;
 const bookingRepository = new BookingRepository();
 
 const MAX_BOOKINGS_RETURNED = 100;
+const MAX_EXPIRED_PER_RUN = 100;
 
 // Sequelize throws if a finished transaction is rolled back again, and that error would hide the real one
 const settledTransactions = new WeakSet();
@@ -101,7 +102,7 @@ async function makePayment(data) {
             // release the lock on this booking before cancelling it in its own transaction
             await safeRollback(transaction);
             try {
-                await cancelBooking(data.bookingId);
+                await cancelUnpaidBooking(data.bookingId);
             } catch (cancelError) {
                 Logger.error(
                     `Could not cancel expired booking ${data.bookingId}: ${cancelError.message}`
@@ -154,26 +155,29 @@ async function publishBookingNotification(booking) {
     }
 }
 
-async function cancelBooking(bookingId) {
+async function releaseSeats(booking) {
+    try {
+        await FlightClientService.releaseSeats(booking.flightId, booking.noOfSeats);
+    } catch (error) {
+        // the flight itself is gone, so there are no seats to give back
+        if (error.statusCode != StatusCodes.NOT_FOUND) throw error;
+    }
+}
+
+async function cancelUnpaidBooking(bookingId) {
     const transaction = await db.sequelize.transaction();
     try {
-        const bookingDetails = await bookingRepository.get(bookingId, transaction);
-        if (bookingDetails.status == CANCELLED) {
-            await transaction.commit();
-            return true;
-        }
-
-        try {
-            await FlightClientService.releaseSeats(bookingDetails.flightId, bookingDetails.noOfSeats);
-        } catch (seatError) {
-            Logger.error(
-                `SEAT LEAK: could not restore ${bookingDetails.noOfSeats} seat(s) on flight ${bookingDetails.flightId} while cancelling booking ${bookingId}: ${seatError.message}`
-            );
+        const booking = await bookingRepository.get(bookingId, transaction);
+        // it can be paid or cancelled by the time we get the lock
+        if (booking.status == BOOKED || booking.status == CANCELLED) {
+            await safeRollback(transaction);
+            return false;
         }
 
         await bookingRepository.update(bookingId, { status: CANCELLED }, transaction);
-        // Awaited: an unawaited commit let a rejection escape as an unhandled
-        // rejection while the caller believed the cancellation had persisted.
+        // If this fails the booking stays unpaid and the next run tries again, so seats are never lost
+        await releaseSeats(booking);
+
         await transaction.commit();
         return true;
     } catch (error) {
@@ -182,14 +186,19 @@ async function cancelBooking(bookingId) {
     }
 }
 
-async function cancelOldBooking() {
-    try {
-        const time = new Date(Date.now() - ServerConfig.BOOKING_EXPIRY_MS);
-        const response = await bookingRepository.cancelOldBooking(time);
-        return response;
-    } catch (error) {
-        Logger.error(`The expired-booking sweep failed: ${error.message}`);
+async function cancelExpiredBookings() {
+    const expiryTime = new Date(Date.now() - ServerConfig.BOOKING_EXPIRY_MS);
+    const bookings = await bookingRepository.getUnpaidBefore(expiryTime, MAX_EXPIRED_PER_RUN);
+
+    let cancelled = 0;
+    for (const booking of bookings) {
+        try {
+            if (await cancelUnpaidBooking(booking.id)) cancelled++;
+        } catch (error) {
+            Logger.error(`Could not cancel expired booking ${booking.id}: ${error.message}`);
+        }
     }
+    return cancelled;
 }
 
 async function getBookingsByUser(userId) {
@@ -241,7 +250,7 @@ async function fetchFlightsFor(bookings) {
 module.exports = {
     createBooking,
     makePayment,
-    cancelBooking,
-    cancelOldBooking,
+    cancelUnpaidBooking,
+    cancelExpiredBookings,
     getBookingsByUser
 }

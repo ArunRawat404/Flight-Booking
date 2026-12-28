@@ -19,7 +19,12 @@ function scheduleCrons() {
     }
 
     cron.schedule(schedule, async () => {
-        await BookingService.cancelOldBooking();
+        try {
+            const cancelled = await BookingService.cancelExpiredBookings();
+            if (cancelled > 0) Logger.info(`Cancelled ${cancelled} expired booking(s) and returned their seats`);
+        } catch (error) {
+            Logger.error(`Could not check expired bookings: ${error.message}`);
+        }
     });
     Logger.info(`Scheduled the expired-booking sweep with '${schedule}'`);
 }
