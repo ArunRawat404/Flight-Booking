@@ -2,6 +2,7 @@ const express = require("express");
 
 const { UserController } = require("../../controllers");
 const { AuthRequestMiddlewares } = require("../../middlewares");
+const { Enums } = require("../../utils/common");
 
 const router = express.Router();
 
@@ -15,7 +16,7 @@ router.post("/signin",
 
 router.post("/role",
     AuthRequestMiddlewares.checkAuth,
-    AuthRequestMiddlewares.isAdmin,
+    AuthRequestMiddlewares.checkRole(Enums.USER_ROLES_ENUMS.ADMIN),
     UserController.addRoleToUser);
 
 module.exports = router;

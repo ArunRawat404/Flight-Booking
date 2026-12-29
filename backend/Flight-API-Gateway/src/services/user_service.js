@@ -113,7 +113,7 @@ async function isAuthenticated(token) {
         if (!user) {
             throw new AppError("No user found", StatusCodes.NOT_FOUND);
         }
-        return user.id;
+        return toIdentity(user);
     } catch (error) {
         if (error instanceof AppError) throw error
         if (error.name == "JsonWebTokenError") {
@@ -150,23 +150,6 @@ async function addRoleToUser(data) {
     }
 }
 
-async function isAdmin(id) {
-    try {
-        const user = await userRepository.get(id);
-        if (!user) {
-            throw new AppError("No user found for the given id", StatusCodes.NOT_FOUND);
-        }
-        const adminRole = await roleRepository.getRoleByName(Enums.USER_ROLES_ENUMS.ADMIN);
-        if (!adminRole) {
-            throw new AppError("No role found for the given name", StatusCodes.NOT_FOUND);
-        }
-        return await user.hasRole(adminRole);
-    } catch (error) {
-        if (error instanceof AppError) throw error;
-        throw new AppError("Something went wrong", StatusCodes.INTERNAL_SERVER_ERROR);
-    }
-}
-
 async function getUserById(id) {
     try {
         const user = await userRepository.getUserWithRoles(id);
@@ -185,7 +168,6 @@ module.exports = {
     signin,
     isAuthenticated,
     addRoleToUser,
-    isAdmin,
     getUserById,
     // Exported for tests and for callers that need the configured bcrypt cost.
     saltRounds

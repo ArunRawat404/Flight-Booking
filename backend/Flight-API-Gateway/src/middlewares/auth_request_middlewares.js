@@ -1,8 +1,10 @@
 const { StatusCodes } = require("http-status-codes");
 
-const { errorResponse } = require("../utils/common");
+const { errorResponse, Enums } = require("../utils/common");
 const AppError = require("../utils/errors/app_error");
 const { UserService } = require("../services");
+
+const { ADMIN, FLIGHT_COMPANY } = Enums.USER_ROLES_ENUMS;
 
 const AUTH_FAILURE_MESSAGE = "Something went wrong while authenticating user";
 
@@ -59,8 +61,8 @@ function validateAuthRequest(req, res, next) {
 
 async function checkAuth(req, res, next) {
     try {
-        const userId = await UserService.isAuthenticated(req.headers["x-access-token"]);
-        if (!userId) {
+        const user = await UserService.isAuthenticated(req.headers["x-access-token"]);
+        if (!user) {
             return res.status(StatusCodes.UNAUTHORIZED)
                 .json(errorResponse(
                     new AppError(
@@ -70,8 +72,8 @@ async function checkAuth(req, res, next) {
                     AUTH_FAILURE_MESSAGE
                 ));
         }
-        // setting user id in request object
-        req.user = userId;
+        // setting id, email and roles of the user in request object
+        req.user = user;
         return next();
     } catch (error) {
         return res.status(statusForAuthFailure(error))
@@ -82,29 +84,39 @@ async function checkAuth(req, res, next) {
     }
 }
 
-async function isAdmin(req, res, next) {
-    try {
-        const allowed = await UserService.isAdmin(req.user);
-        if (!allowed) {
-            return res.status(StatusCodes.UNAUTHORIZED)
+// Use it after checkAuth, as it needs req.user
+function checkRole(...allowedRoles) {
+    return (req, res, next) => {
+        if (!req.user.roles.some((role) => allowedRoles.includes(role))) {
+            return res.status(StatusCodes.FORBIDDEN)
                 .json(errorResponse(
                     new AppError(
-                        "User is not authorized for this action: the 'admin' role is required",
-                        StatusCodes.UNAUTHORIZED
+                        `You are not allowed to do this, it needs one of these roles: ${allowedRoles.join(", ")}`,
+                        StatusCodes.FORBIDDEN
                     ),
                     "Something went wrong while authorizing user"
                 ));
         }
         return next();
-    } catch (error) {
-        const status = error?.statusCode ?? StatusCodes.INTERNAL_SERVER_ERROR;
-        return res.status(status)
-            .json(errorResponse(error, "Something went wrong while authorizing user"));
-    }
+    };
 }
+
+function exceptReads(middleware) {
+    return (req, res, next) => {
+        if (req.method === "GET" || req.method === "HEAD") return next();
+        return middleware(req, res, next);
+    };
+}
+
+// Anyone can search flights, but only an admin or flight company can change them
+const checkFlightAccess = [
+    exceptReads(checkAuth),
+    exceptReads(checkRole(ADMIN, FLIGHT_COMPANY))
+];
 
 module.exports = {
     validateAuthRequest,
     checkAuth,
-    isAdmin
+    checkRole,
+    checkFlightAccess
 }

@@ -13,6 +13,7 @@ const AppError = require("../../src/utils/errors/app_error.js");
 const UserService = require("../../src/services/user_service.js");
 const UserController = require("../../src/controllers/user_controller.js");
 const AuthRequestMiddlewares = require("../../src/middlewares/auth_request_middlewares.js");
+const setForwardHeaders = require("../../src/utils/helpers/forward_headers.js");
 
 /** Records the status and JSON body a handler sent. */
 function mockResponse() {
@@ -223,7 +224,8 @@ describe("checkAuth names the token failure", () => {
     });
 
     it("sets req.user and continues for a verifiable token", async () => {
-        stub("isAuthenticated", async () => 7);
+        const user = { id: 7, email: "user@example.com", roles: ["customer"] };
+        stub("isAuthenticated", async () => user);
         const res = mockResponse();
         const req = { headers: { "x-access-token": "t" } };
         let called = false;
@@ -231,45 +233,51 @@ describe("checkAuth names the token failure", () => {
         await AuthRequestMiddlewares.checkAuth(req, res, () => { called = true; });
 
         expect(called).toBe(true);
-        expect(req.user).toBe(7);
+        expect(req.user).toEqual(user);
         expect(res.statusCode).toBeUndefined();
     });
 });
 
-describe("isAdmin returns an envelope", () => {
-    it("rejects a non-admin with a 401 envelope naming the required role", async () => {
-        stub("isAdmin", async () => false);
+describe("checkRole", () => {
+    function run(middleware, req) {
         const res = mockResponse();
         let called = false;
+        middleware(req, res, () => { called = true; });
+        return { res, called };
+    }
 
-        await AuthRequestMiddlewares.isAdmin({ user: 7 }, res, () => { called = true; });
+    it("gives 403 naming the needed role when the user does not have it", () => {
+        const { res, called } = run(AuthRequestMiddlewares.checkRole("admin"), { user: { id: 7, roles: ["customer"] } });
 
         expect(called).toBe(false);
-        expect(res.statusCode).toBe(StatusCodes.UNAUTHORIZED);
-        expect(res.body.success).toBe(false);
+        expect(res.statusCode).toBe(StatusCodes.FORBIDDEN);
         expect(res.body.error.explanation).toMatch(/admin/);
     });
 
-    it("continues for an admin", async () => {
-        stub("isAdmin", async () => true);
-        const res = mockResponse();
-        let called = false;
-
-        await AuthRequestMiddlewares.isAdmin({ user: 1 }, res, () => { called = true; });
-
+    it("continues when the user has any of the roles", () => {
+        const { called } = run(
+            AuthRequestMiddlewares.checkRole("admin", "flight_company"),
+            { user: { id: 7, roles: ["customer", "flight_company"] } }
+        );
         expect(called).toBe(true);
-        expect(res.statusCode).toBeUndefined();
+    });
+});
+
+describe("setForwardHeaders", () => {
+    function forward(clientHeaders, user) {
+        const headers = new Map(Object.entries(clientHeaders));
+        setForwardHeaders({
+            setHeader: (name, value) => headers.set(name, value),
+            removeHeader: (name) => headers.delete(name)
+        }, { user });
+        return Object.fromEntries(headers);
+    }
+
+    it("replaces a user id sent by the client with the logged in user", () => {
+        expect(forward({ "x-user-id": "1" }, { id: 7, roles: [] })["x-user-id"]).toBe("7");
     });
 
-    it("reports a service failure as an envelope instead of throwing", async () => {
-        stub("isAdmin", async () => {
-            throw new AppError("No user found for the given id", StatusCodes.NOT_FOUND);
-        });
-        const res = mockResponse();
-
-        await AuthRequestMiddlewares.isAdmin({ user: 999 }, res, () => { });
-
-        expect(res.statusCode).toBe(StatusCodes.NOT_FOUND);
-        expect(res.body.error.explanation).toBe("No user found for the given id");
+    it("removes a user id sent by someone who is not logged in", () => {
+        expect(forward({ "x-user-id": "1" }, undefined)).not.toHaveProperty("x-user-id");
     });
 });

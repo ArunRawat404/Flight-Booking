@@ -11,6 +11,8 @@ const { createProxyMiddleware } = require("http-proxy-middleware");
 const { ServerConfig } = require("./config");
 const { errorResponse } = require("./utils/common");
 const apiRoutes = require("./routes");
+const { AuthRequestMiddlewares } = require("./middlewares");
+const setForwardHeaders = require("./utils/helpers/forward_headers");
 
 const app = express();
 
@@ -33,6 +35,7 @@ function upstreamProxy(serviceName, target, prefix) {
         timeout: 15000,
         proxyTimeout: 15000,
         xfwd: true,
+        onProxyReq: setForwardHeaders,
         onError: (err, req, res) => {
             console.error(`Proxy error for ${req.method} ${req.originalUrl} -> ${target}: ${err.code || err.message}`);
 
@@ -88,8 +91,15 @@ app.use(limiter);
 Proxy
 Client -> API Gateway(localhost:5000) -> Flight Service or Booking Service
 **/
-app.use("/flightsService", upstreamProxy("Flight Service", ServerConfig.FLIGHT_SERVICE, "/flightsService"));
-app.use("/bookingService", upstreamProxy("Booking Service", ServerConfig.BOOKING_SERVICE, "/bookingService"));
+// Seats change only when someone books, and the booking service calls the flight service directly for that
+app.patch("/flightsService/api/v1/flights/:id/seats", (req, res) => {
+    res.status(StatusCodes.FORBIDDEN).json(errorResponse(
+        { explanation: "Seats can only be changed by making a booking", statusCode: StatusCodes.FORBIDDEN }
+    ));
+});
+
+app.use("/flightsService", AuthRequestMiddlewares.checkFlightAccess, upstreamProxy("Flight Service", ServerConfig.FLIGHT_SERVICE, "/flightsService"));
+app.use("/bookingService", AuthRequestMiddlewares.checkAuth, upstreamProxy("Booking Service", ServerConfig.BOOKING_SERVICE, "/bookingService"));
 
 app.use("/api", express.json(), express.urlencoded({ extended: true }), apiRoutes);
 

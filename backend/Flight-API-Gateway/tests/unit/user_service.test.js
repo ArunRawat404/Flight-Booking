@@ -188,16 +188,6 @@ describe("addRoleToUser", () => {
     });
 });
 
-describe("isAdmin", () => {
-    it("resolves to a boolean, true only after the admin role is assigned", async () => {
-        const created = await UserService.signup({ email: "j@example.com", password: "secret12345" });
-
-        expect(await UserService.isAdmin(created.id)).toBe(false);
-        await UserService.addRoleToUser({ id: created.id, role: "admin" });
-        expect(await UserService.isAdmin(created.id)).toBe(true);
-    });
-});
-
 describe("getUserById", () => {
     it("returns exactly { id, email }", async () => {
         const created = await UserService.signup({ email: "k@example.com", password: "secret12345" });
