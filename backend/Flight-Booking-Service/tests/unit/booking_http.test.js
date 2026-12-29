@@ -24,6 +24,9 @@ const BOOKING = {
     createdAt: "2026-08-01T10:00:00.000Z", updatedAt: "2026-08-01T10:01:00.000Z"
 };
 
+// set by the setUser middleware from the gateway header
+const USER = { id: 7 };
+
 const originals = {};
 function stub(name, impl) {
     if (!(name in originals)) originals[name] = BookingService[name];
@@ -46,25 +49,6 @@ function runMiddleware(mw, req) {
     mw(req, res, () => { called = true; });
     return { res, called };
 }
-
-describe("validateGetBookingsRequest — the data-isolation boundary", () => {
-    it("accepts a positive integer userId", () => {
-        const { called } = runMiddleware(BookingMiddlewares.validateGetBookingsRequest, { query: { userId: "7" } });
-        expect(called).toBe(true);
-    });
-
-    it("rejects absent, blank, zero, negative, fractional, and non-numeric userIds", () => {
-        for (const userId of [undefined, "", "   ", "0", "-3", "1.5", "abc", "7abc"]) {
-            const { res, called } = runMiddleware(
-                BookingMiddlewares.validateGetBookingsRequest,
-                { query: { userId } }
-            );
-            expect(called, `userId=${JSON.stringify(userId)}`).toBe(false);
-            expect(res.statusCode).toBe(StatusCodes.BAD_REQUEST);
-            expect(String(res.body.error.explanation)).toMatch(/userId/);
-        }
-    });
-});
 
 describe("validateCreateBookingRequest", () => {
     it("accepts a well-formed body", () => {
@@ -104,7 +88,7 @@ describe("createBooking", () => {
         stub("createBooking", async () => BOOKING);
         const res = mockResponse();
 
-        await BookingController.createBooking({ body: { flightId: 3, userId: 7, noOfSeats: 2 } }, res);
+        await BookingController.createBooking({ user: USER, body: { flightId: 3, userId: 7, noOfSeats: 2 } }, res);
 
         expect(res.statusCode).toBe(StatusCodes.CREATED);
         expect(res.body.success).toBe(true);
@@ -117,7 +101,7 @@ describe("createBooking", () => {
         });
         const res = mockResponse();
 
-        await BookingController.createBooking({ body: {} }, res);
+        await BookingController.createBooking({ user: USER, body: {} }, res);
 
         expect(res.statusCode).toBe(StatusCodes.BAD_REQUEST);
         expect(res.body.error.explanation).toBe("Not enough seats available");
@@ -127,7 +111,7 @@ describe("createBooking", () => {
         stub("createBooking", async () => { throw new Error("boom"); });
         const res = mockResponse();
 
-        await BookingController.createBooking({ body: {} }, res);
+        await BookingController.createBooking({ user: USER, body: {} }, res);
 
         expect(res.statusCode).toBe(StatusCodes.INTERNAL_SERVER_ERROR);
         expect(res.body.error.explanation).toBe("boom");
@@ -135,12 +119,12 @@ describe("createBooking", () => {
 });
 
 describe("getBookings", () => {
-    it("returns 200 with the booking list and passes userId as a number", async () => {
+    it("returns 200 with the booking list and asks only for the bookings of the logged in user", async () => {
         let seen;
         stub("getBookingsByUser", async (userId) => { seen = userId; return [BOOKING]; });
         const res = mockResponse();
 
-        await BookingController.getBookings({ query: { userId: "7" } }, res);
+        await BookingController.getBookings({ user: USER }, res);
 
         expect(seen).toBe(7);
         expect(res.statusCode).toBe(StatusCodes.OK);
@@ -151,7 +135,7 @@ describe("getBookings", () => {
         stub("getBookingsByUser", async () => []);
         const res = mockResponse();
 
-        await BookingController.getBookings({ query: { userId: "7" } }, res);
+        await BookingController.getBookings({ user: USER }, res);
 
         expect(res.statusCode).toBe(StatusCodes.OK);
         expect(res.body.data).toEqual([]);
@@ -165,7 +149,7 @@ describe("makePayment idempotency ordering", () => {
         stub("makePayment", async () => BOOKING);
         const res = mockResponse();
 
-        await BookingController.makePayment({ headers: { "x-idempotency-key": "k1" }, body }, res);
+        await BookingController.makePayment({ user: USER, headers: { "x-idempotency-key": "k1" }, body }, res);
 
         expect(res.statusCode).toBe(StatusCodes.OK);
         expect(res.body.data).toEqual(BOOKING);
@@ -177,7 +161,7 @@ describe("makePayment idempotency ordering", () => {
 
         for (const headers of [{}, { "x-idempotency-key": "" }, { "x-idempotency-key": "   " }]) {
             const res = mockResponse();
-            await BookingController.makePayment({ headers, body }, res);
+            await BookingController.makePayment({ user: USER, headers, body }, res);
 
             expect(res.statusCode).toBe(StatusCodes.BAD_REQUEST);
             expect(String(res.body.error.explanation)).toMatch(/x-idempotency-key/);
@@ -189,9 +173,9 @@ describe("makePayment idempotency ordering", () => {
         stub("makePayment", async () => { calls += 1; return BOOKING; });
 
         const first = mockResponse();
-        await BookingController.makePayment({ headers: { "x-idempotency-key": "k2" }, body }, first);
+        await BookingController.makePayment({ user: USER, headers: { "x-idempotency-key": "k2" }, body }, first);
         const second = mockResponse();
-        await BookingController.makePayment({ headers: { "x-idempotency-key": "k2" }, body }, second);
+        await BookingController.makePayment({ user: USER, headers: { "x-idempotency-key": "k2" }, body }, second);
 
         expect(first.statusCode).toBe(StatusCodes.OK);
         expect(second.statusCode).toBe(StatusCodes.BAD_REQUEST);
@@ -205,7 +189,7 @@ describe("makePayment idempotency ordering", () => {
             throw new AppError("The payment amount doesn't match the booking", StatusCodes.BAD_REQUEST);
         });
         const failed = mockResponse();
-        await BookingController.makePayment({ headers: { "x-idempotency-key": "k3" }, body }, failed);
+        await BookingController.makePayment({ user: USER, headers: { "x-idempotency-key": "k3" }, body }, failed);
 
         expect(failed.statusCode).toBe(StatusCodes.BAD_REQUEST);
         expect(IdempotencyStore.has("k3")).toBe(false);
@@ -213,7 +197,7 @@ describe("makePayment idempotency ordering", () => {
         // Same key, corrected request, now succeeds.
         stub("makePayment", async () => BOOKING);
         const retried = mockResponse();
-        await BookingController.makePayment({ headers: { "x-idempotency-key": "k3" }, body }, retried);
+        await BookingController.makePayment({ user: USER, headers: { "x-idempotency-key": "k3" }, body }, retried);
 
         expect(retried.statusCode).toBe(StatusCodes.OK);
         expect(retried.body.data).toEqual(BOOKING);
@@ -225,7 +209,7 @@ describe("makePayment idempotency ordering", () => {
         });
         const res = mockResponse();
 
-        await BookingController.makePayment({ headers: { "x-idempotency-key": "k4" }, body }, res);
+        await BookingController.makePayment({ user: USER, headers: { "x-idempotency-key": "k4" }, body }, res);
 
         expect(res.statusCode).toBe(StatusCodes.BAD_REQUEST);
         expect(res.body.error.explanation).toBe("The booking has expired");
@@ -234,11 +218,11 @@ describe("makePayment idempotency ordering", () => {
     it("builds a fresh envelope per request", async () => {
         stub("makePayment", async () => { throw new AppError("nope", StatusCodes.BAD_REQUEST); });
         const failed = mockResponse();
-        await BookingController.makePayment({ headers: { "x-idempotency-key": "k5" }, body }, failed);
+        await BookingController.makePayment({ user: USER, headers: { "x-idempotency-key": "k5" }, body }, failed);
 
         stub("makePayment", async () => BOOKING);
         const succeeded = mockResponse();
-        await BookingController.makePayment({ headers: { "x-idempotency-key": "k6" }, body }, succeeded);
+        await BookingController.makePayment({ user: USER, headers: { "x-idempotency-key": "k6" }, body }, succeeded);
 
         // No leakage in either direction.
         expect(succeeded.body.error).toEqual({});

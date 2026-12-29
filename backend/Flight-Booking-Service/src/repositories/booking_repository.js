@@ -26,7 +26,7 @@ class BookingRepository extends CrudRepository {
             lock: Boolean(transaction)
         });
         if (!response) {
-            throw new AppError("Not able to find the resource", StatusCodes.NOT_FOUND);
+            throw new AppError("Not able to find the booking", StatusCodes.NOT_FOUND);
         }
         return response;
     }

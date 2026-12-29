@@ -1,5 +1,3 @@
-"use strict";
-
 const { StatusCodes } = require("http-status-codes");
 
 const { errorResponse } = require("../utils/common");
@@ -24,7 +22,6 @@ const CREATE_FAILURE_MESSAGE = "Something went wrong while creating the booking"
 
 const REQUIRED_CREATE_FIELDS = [
     ["flightId", "flightId must be a positive integer"],
-    ["userId", "userId must be a positive integer"],
     ["noOfSeats", "noOfSeats must be a positive integer"]
 ];
 
@@ -39,19 +36,6 @@ function validateCreateBookingRequest(req, res, next) {
     return next();
 }
 
-function validateGetBookingsRequest(req, res, next) {
-    const userId = req.query?.userId;
-
-    if (!isPositiveInteger(userId)) {
-        return reject(
-            res,
-            "Something went wrong while fetching the bookings",
-            "userId is required as a query parameter and must be a positive integer"
-        );
-    }
-    return next();
-}
-
 const PAYMENT_FAILURE_MESSAGE = "Something went wrong while making the payment";
 
 function validatePaymentRequest(req, res, next) {
@@ -59,9 +43,6 @@ function validatePaymentRequest(req, res, next) {
 
     if (!isPositiveInteger(body.bookingId)) {
         return reject(res, PAYMENT_FAILURE_MESSAGE, "bookingId must be a positive integer");
-    }
-    if (!isPositiveInteger(body.userId)) {
-        return reject(res, PAYMENT_FAILURE_MESSAGE, "userId must be a positive integer");
     }
     // totalCost may legitimately be 0 for a free fare, so it is checked as a
     // non-negative number rather than a positive integer.
@@ -74,6 +55,5 @@ function validatePaymentRequest(req, res, next) {
 
 module.exports = {
     validateCreateBookingRequest,
-    validateGetBookingsRequest,
     validatePaymentRequest
 }

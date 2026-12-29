@@ -5,10 +5,9 @@ const { BookingMiddlewares, InternalAuthMiddleware } = require("../../middleware
 
 const router = express.Router();
 
-router.use(InternalAuthMiddleware.checkInternalToken);
+router.use(InternalAuthMiddleware.checkInternalToken, InternalAuthMiddleware.setUser);
 
 router.get("/",
-    BookingMiddlewares.validateGetBookingsRequest,
     BookingController.getBookings);
 
 // POST /api/v1/bookings

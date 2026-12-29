@@ -78,11 +78,9 @@ async function makePayment(data) {
         const bookingDetails = await bookingRepository.get(data.bookingId, transaction);
 
         // check the owner and status first, a wrong request should never change the booking
+        // same reply as for an unknown booking, so nobody can find out which ids exist
         if (bookingDetails.userId != data.userId) {
-            throw new AppError(
-                "The userId doesn't match the user this booking belongs to",
-                StatusCodes.BAD_REQUEST
-            );
+            throw new AppError("Not able to find the booking", StatusCodes.NOT_FOUND);
         }
         if (bookingDetails.status == BOOKED) {
             throw new AppError("This booking is already paid", StatusCodes.CONFLICT);

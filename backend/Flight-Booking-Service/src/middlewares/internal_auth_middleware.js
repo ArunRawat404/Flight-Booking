@@ -25,6 +25,20 @@ function checkInternalToken(req, res, next) {
     return next();
 }
 
+// Gateway sends the id of the logged in user after checking the token
+function setUser(req, res, next) {
+    const id = Number(req.headers["x-user-id"]);
+    if (!Number.isInteger(id) || id <= 0) {
+        return res.status(StatusCodes.UNAUTHORIZED)
+            .json(errorResponse(
+                new AppError("Please sign in first", StatusCodes.UNAUTHORIZED)
+            ));
+    }
+    req.user = { id: id };
+    return next();
+}
+
 module.exports = {
-    checkInternalToken
+    checkInternalToken,
+    setUser
 }

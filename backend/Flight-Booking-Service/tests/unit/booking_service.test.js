@@ -230,17 +230,6 @@ describe("makePayment", () => {
         expect(transaction.rollbacks).toBe(1);
     });
 
-    it("names userId when the owner mismatches", async () => {
-        const transaction = fakeTransaction();
-        patch(db.sequelize, "transaction", async () => transaction);
-        patch(BookingRepository.prototype, "get", async () => bookingRow({ userId: 7 }));
-        patch(BookingRepository.prototype, "update", async () => [1]);
-
-        await expect(
-            BookingService.makePayment({ bookingId: 11, userId: 99, totalCost: 4000 })
-        ).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining("userId") });
-    });
-
     it("notifies the booking OWNER, resolved through the Gateway lookup", async () => {
         const transaction = fakeTransaction();
         patch(db.sequelize, "transaction", async () => transaction);
@@ -324,8 +313,8 @@ describe("makePayment never changes a booking it should not", () => {
     it.each([
         ["a paid booking again", bookingRow({ status: "booked" }), { userId: 7, totalCost: 4000 }, 409],
         ["an old paid booking again", bookingRow({ status: "booked", createdAt: hourOld }), { userId: 7, totalCost: 4000 }, 409],
-        ["an old paid booking as another user", bookingRow({ status: "booked", createdAt: hourOld }), { userId: 99, totalCost: 1 }, 400],
-        ["an old unpaid booking as another user", bookingRow({ createdAt: hourOld }), { userId: 99, totalCost: 4000 }, 400],
+        ["an old paid booking as another user", bookingRow({ status: "booked", createdAt: hourOld }), { userId: 99, totalCost: 1 }, 404],
+        ["an old unpaid booking as another user", bookingRow({ createdAt: hourOld }), { userId: 99, totalCost: 4000 }, 404],
         ["a cancelled booking", bookingRow({ status: "cancelled" }), { userId: 7, totalCost: 4000 }, 400]
     ])("paying %s is refused", async (name, row, payment, statusCode) => {
         patch(db.sequelize, "transaction", async () => fakeTransaction());

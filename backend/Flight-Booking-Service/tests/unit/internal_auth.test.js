@@ -35,3 +35,17 @@ describe("internal token", () => {
         expect(run({ headers: { "x-internal-token": "right-key" } }).status).toBe(401);
     });
 });
+
+describe("setUser", () => {
+    it("takes the user from the gateway header", () => {
+        const req = { headers: { "x-user-id": "7" } };
+        expect(run(req, InternalAuthMiddleware.setUser).called).toBe(true);
+        expect(req.user).toEqual({ id: 7 });
+    });
+
+    it("gives 401 when nobody is logged in", () => {
+        for (const id of [undefined, "", "0", "-1", "abc"]) {
+            expect(run({ headers: { "x-user-id": id } }, InternalAuthMiddleware.setUser).status).toBe(401);
+        }
+    });
+});

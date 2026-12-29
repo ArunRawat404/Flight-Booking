@@ -1,5 +1,3 @@
-"use strict";
-
 const { StatusCodes } = require("http-status-codes");
 
 const { BookingService } = require("../services");
@@ -14,7 +12,7 @@ async function createBooking(req, res) {
     try {
         const response = await BookingService.createBooking({
             flightId: req.body.flightId,
-            userId: req.body.userId,
+            userId: req.user.id,
             noOfSeats: req.body.noOfSeats
         });
         return res.status(StatusCodes.CREATED)
@@ -27,7 +25,7 @@ async function createBooking(req, res) {
 
 async function getBookings(req, res) {
     try {
-        const bookings = await BookingService.getBookingsByUser(Number(req.query.userId));
+        const bookings = await BookingService.getBookingsByUser(req.user.id);
         return res.status(StatusCodes.OK)
             .json(successResponse(bookings, "Successfully fetched the bookings"));
     } catch (error) {
@@ -64,7 +62,7 @@ async function makePayment(req, res) {
     try {
         const booking = await BookingService.makePayment({
             totalCost: req.body.totalCost,
-            userId: req.body.userId,
+            userId: req.user.id,
             bookingId: req.body.bookingId
         });
 
