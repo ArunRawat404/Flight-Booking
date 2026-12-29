@@ -45,7 +45,7 @@ export function FlightDetailPage() {
     }
     if (!flight) return;
     setBooking(true);
-    const res = await api.createBooking(flight.id, user.id, seats);
+    const res = await api.createBooking(flight.id, seats);
     setBooking(false);
     if (res.success) {
       nav(`/booking/${res.data.id}`);

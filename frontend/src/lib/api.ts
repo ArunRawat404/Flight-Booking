@@ -429,7 +429,7 @@ export const api = {
     return request<City>(`/flightsService/api/v1/cities/${id}`, { method: 'DELETE' });
   },
 
-  async createBooking(flightId: number, userId: number, noOfSeats: number): Promise<ApiResponse<Booking>> {
+  async createBooking(flightId: number, noOfSeats: number): Promise<ApiResponse<Booking>> {
     if (isDemoMode()) {
       await delay(600);
       const flight = demoFlights.find((f) => f.id === flightId);
@@ -439,7 +439,7 @@ export const api = {
       const b: Booking = {
         id: Math.floor(Math.random() * 10000),
         flightId,
-        userId,
+        userId: getStoredUser()?.id ?? 0,
         status: 'initiated',
         noOfSeats,
         totalCost: noOfSeats * flight.price,
@@ -452,14 +452,13 @@ export const api = {
     }
     return request<Booking>('/bookingService/api/v1/bookings', {
       method: 'POST',
-      body: JSON.stringify({ flightId, userId, noOfSeats }),
+      body: JSON.stringify({ flightId, noOfSeats }),
     });
   },
 
   async makePayment(
     bookingId: number,
     totalCost: number,
-    userId: number,
     idempotencyKey: string,
   ): Promise<ApiResponse<Booking>> {
     if (isDemoMode()) {
@@ -474,21 +473,16 @@ export const api = {
     return request<Booking>('/bookingService/api/v1/bookings/payments', {
       method: 'POST',
       headers: { 'x-idempotency-key': idempotencyKey },
-      body: JSON.stringify({ totalCost, userId, bookingId }),
+      body: JSON.stringify({ totalCost, bookingId }),
     });
   },
 
-  async getBookings(userId: number): Promise<ApiResponse<Booking[]>> {
+  async getBookings(): Promise<ApiResponse<Booking[]>> {
     if (isDemoMode()) {
       await delay(400);
-      return ok(demoBookings.filter((b) => b.userId === userId));
+      return ok(demoBookings.filter((b) => b.userId === getStoredUser()?.id));
     }
-    if (!Number.isInteger(userId) || userId <= 0) {
-      return err('A valid signed-in user id is required to load bookings.');
-    }
-    return request<Booking[]>(
-      `/bookingService/api/v1/bookings?userId=${encodeURIComponent(String(userId))}`,
-    );
+    return request<Booking[]>('/bookingService/api/v1/bookings');
   },
 
   async addRole(id: number, role: string): Promise<ApiResponse<AuthUser>> {

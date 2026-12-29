@@ -19,7 +19,7 @@ export function BookingsPage() {
       nav('/signin');
       return;
     }
-    api.getBookings(user.id).then((res) => {
+    api.getBookings().then((res) => {
       setLoading(false);
       if (res.success) {
         setError('');

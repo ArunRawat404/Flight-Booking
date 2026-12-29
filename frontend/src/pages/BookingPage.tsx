@@ -51,7 +51,7 @@ export function BookingPage() {
     if (!id) return;
     // New booking id ⇒ new payment attempt.
     idempotencyKeyRef.current = null;
-    api.getBookings(user.id).then((res) => {
+    api.getBookings().then((res) => {
       if (res.success) {
         const b = res.data.find((x) => x.id === id);
         if (b) {
@@ -84,7 +84,7 @@ export function BookingPage() {
 
     setError('');
     setStage('processing');
-    const res = await api.makePayment(submittedId, booking.totalCost, user.id, idempotencyKey);
+    const res = await api.makePayment(submittedId, booking.totalCost, idempotencyKey);
 
     if (!res.success) {
       setError(res.message);
