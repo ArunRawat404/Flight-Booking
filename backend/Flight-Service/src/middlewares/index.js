@@ -3,5 +3,6 @@ module.exports = {
     CityMiddlewares: require("./city_middlewares"),
     AirportMiddlewares: require("./airport_middlewares"),
     FLightMiddlewares: require("./flight_middlewares"),
-    FlightQueryMiddlewares: require("./flight_query_middleware")
+    FlightQueryMiddlewares: require("./flight_query_middleware"),
+    InternalAuthMiddleware: require("./internal_auth_middleware")
 }

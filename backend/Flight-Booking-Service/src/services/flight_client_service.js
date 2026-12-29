@@ -14,6 +14,7 @@ async function callFlightService(method, path, data) {
             method: method,
             url: `${ServerConfig.FLIGHT_SERVICE}/api/v1/flights/${path}`,
             data: data,
+            headers: { "x-internal-token": ServerConfig.INTERNAL_API_KEY },
             timeout: ServerConfig.FLIGHT_SERVICE_TIMEOUT_MS
         });
         return response.data.data;

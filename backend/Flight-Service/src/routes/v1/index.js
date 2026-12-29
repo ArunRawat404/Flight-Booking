@@ -1,6 +1,7 @@
 const express = require("express");
 
 const { HealthController, InfoController } = require("../../controllers");
+const { InternalAuthMiddleware } = require("../../middlewares");
 
 const airplaneRoutes = require("./airplane_routes");
 const cityRoutes = require("./city_routes");
@@ -10,6 +11,8 @@ const flightRoutes = require("./flight_routes");
 const router = express.Router();
 
 router.get("/health", HealthController.health);
+
+router.use(InternalAuthMiddleware.protectWrites);
 
 router.use("/airplanes", airplaneRoutes);
 

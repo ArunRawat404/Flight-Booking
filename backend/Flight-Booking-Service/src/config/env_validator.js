@@ -5,7 +5,8 @@ dotenv.config();
 // The service cannot work without these, so stop at startup instead of failing later
 const REQUIRED = [
     "FLIGHT_SERVICE",
-    "RABBITMQ_URL"
+    "RABBITMQ_URL",
+    "INTERNAL_API_KEY"
 ];
 
 function validateEnv() {

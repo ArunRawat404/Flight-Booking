@@ -69,6 +69,7 @@ services:
       - "3000:3000"
     environment:
       PORT: 3000
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
       DB_HOST: mysql
       DB_PORT: 3306
       DB_NAME: flight_service_db

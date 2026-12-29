@@ -1,3 +1,7 @@
+const { validateEnv } = require("./config/env_validator");
+
+validateEnv();
+
 const express = require("express");
 
 const { ServerConfig } = require("./config");

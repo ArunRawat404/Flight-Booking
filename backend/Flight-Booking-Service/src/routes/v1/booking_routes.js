@@ -1,9 +1,11 @@
 const express = require("express");
 
 const { BookingController } = require("../../controllers");
-const { BookingMiddlewares } = require("../../middlewares");
+const { BookingMiddlewares, InternalAuthMiddleware } = require("../../middlewares");
 
 const router = express.Router();
+
+router.use(InternalAuthMiddleware.checkInternalToken);
 
 router.get("/",
     BookingMiddlewares.validateGetBookingsRequest,
