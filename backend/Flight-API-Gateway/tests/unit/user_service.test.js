@@ -152,21 +152,21 @@ describe("signin", () => {
         expect(JSON.stringify(result)).not.toContain("$2b$");
     });
 
-    it("rejects a wrong password with 400 and returns no token or user", async () => {
+    it("rejects a wrong password with 401 and returns no token or user", async () => {
         await UserService.signup({ email: "g@example.com", password: "secret12345" });
 
         const error = await UserService.signin({ email: "g@example.com", password: "wrongpassword" })
             .then(() => null, (e) => e);
 
         expect(error).not.toBeNull();
-        expect(error.statusCode).toBe(400);
+        expect(error.statusCode).toBe(401);
         expect(error.token).toBeUndefined();
         expect(error.id).toBeUndefined();
     });
 
-    it("rejects an unknown email with 404", async () => {
+    it("gives the same reply for an unknown email as for a wrong password", async () => {
         await expect(UserService.signin({ email: "nobody@example.com", password: "secret12345" }))
-            .rejects.toMatchObject({ statusCode: 404 });
+            .rejects.toMatchObject({ statusCode: 401, explanation: "Invalid email or password" });
     });
 });
 

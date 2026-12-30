@@ -5,6 +5,7 @@ const { StatusCodes } = require("http-status-codes");
 const { AirportRepository } = require("../repositories");
 
 const AppError = require("../utils/errors/app_error");
+const toAppError = require("../utils/helpers/database_error");
 
 const airportRepository = new AirportRepository();
 
@@ -13,14 +14,7 @@ async function createAirport(data) {
         const airport = await airportRepository.create(data);
         return airport;
     } catch (error) {
-        if (error.name == "SequelizeValidationError") {
-            let explanation = [];
-            error.errors.forEach((err) => {
-                explanation.push(err.message);
-            });
-            throw new AppError(explanation, StatusCodes.BAD_REQUEST)
-        }
-        throw new AppError("Cannot create a new airport object", StatusCodes.INTERNAL_SERVER_ERROR);
+        throw toAppError(error, "Cannot create a new airport object");
     }
 }
 
@@ -64,14 +58,8 @@ async function updateAirport(id, data) {
     } catch (error) {
         if (error.statusCode == StatusCodes.NOT_FOUND) {
             throw new AppError("The airport you requested to update is not present", error.statusCode);
-        } else if (error.name == "SequelizeValidationError") {
-            let explanation = [];
-            error.errors.forEach((err) => {
-                explanation.push(err.message);
-            });
-            throw new AppError(explanation, StatusCodes.BAD_REQUEST);
         }
-        throw new AppError("Cannot update the airport data", StatusCodes.INTERNAL_SERVER_ERROR);
+        throw toAppError(error, "Cannot update the airport data");
     }
 }
 

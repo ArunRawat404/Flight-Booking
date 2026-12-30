@@ -85,12 +85,10 @@ async function signin(data) {
     try {
         assertIdentityConfig();
         const user = await userRepository.getUserByEmail(data.email);
-        if (!user) {
-            throw new AppError("No user found for the given email", StatusCodes.NOT_FOUND);
-        }
-        const passwordMatch = await Auth.checkPassword(data.password, user.password);
+        const passwordMatch = user && await Auth.checkPassword(data.password, user.password);
+        // same message for both, otherwise anyone can check which emails have an account
         if (!passwordMatch) {
-            throw new AppError("Invalid password", StatusCodes.BAD_REQUEST);
+            throw new AppError("Invalid email or password", StatusCodes.UNAUTHORIZED);
         }
 
         const identity = await loadIdentity(user.id);

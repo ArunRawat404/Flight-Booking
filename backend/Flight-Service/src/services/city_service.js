@@ -3,6 +3,7 @@ const { StatusCodes } = require("http-status-codes");
 const { CityRepository } = require("../repositories");
 
 const AppError = require("../utils/errors/app_error");
+const toAppError = require("../utils/helpers/database_error");
 
 const cityRepository = new CityRepository();
 
@@ -11,15 +12,7 @@ async function createCity(data) {
         const city = await cityRepository.create(data);
         return city
     } catch (error) {
-        if (error.name == "SequelizeValidationError" || error.name == "SequelizeUniqueConstraintError") {
-            let explanation = [];
-            error.errors.forEach((err) => {
-                explanation.push(err.message);
-            });
-            // Send client-related status code for SequelizeValidationError
-            throw new AppError(explanation, StatusCodes.BAD_REQUEST)
-        }
-        throw new AppError("Cannot create a new city object", StatusCodes.INTERNAL_SERVER_ERROR);
+        throw toAppError(error, "Cannot create a new city object");
     }
 }
 
@@ -51,14 +44,8 @@ async function updateCity(id, data) {
     } catch (error) {
         if (error.statusCode == StatusCodes.NOT_FOUND) {
             throw new AppError("The city you requested to update is not present", error.statusCode);
-        } else if (error.name == "SequelizeValidationError") {
-            let explanation = [];
-            error.errors.forEach((err) => {
-                explanation.push(err.message);
-            });
-            throw new AppError(explanation, StatusCodes.BAD_REQUEST);
         }
-        throw new AppError("Cannot update the city data", StatusCodes.INTERNAL_SERVER_ERROR);
+        throw toAppError(error, "Cannot update the city data");
     }
 }
 
