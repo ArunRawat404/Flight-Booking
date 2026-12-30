@@ -14,6 +14,7 @@ const { errorResponse } = require("../../src/utils/common");
 
 const FLIGHT_SERVICE = "http://flight-service.test";
 const GATEWAY = "http://gateway.test";
+const TOMORROW = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
 /** A transaction that behaves like sequelize 6's, including its rough edges. */
 function fakeTransaction({ commitFails = false } = {}) {
@@ -95,7 +96,7 @@ describe("createBooking", () => {
         let seatBody;
         nock(FLIGHT_SERVICE)
             .get("/api/v1/flights/3")
-            .reply(200, { success: true, data: { id: 3, price: 2000, totalSeats: 150 }, error: {} })
+            .reply(200, { success: true, data: { id: 3, price: 2000, departureTime: TOMORROW, totalSeats: 150 }, error: {} })
             .patch("/api/v1/flights/3/seats", (body) => { seatBody = body; return true; })
             .reply(200, { success: true, data: {}, error: {} });
 
@@ -115,7 +116,7 @@ describe("createBooking", () => {
         const seatCalls = [];
         nock(FLIGHT_SERVICE)
             .get("/api/v1/flights/3")
-            .reply(200, { success: true, data: { id: 3, price: 2000, totalSeats: 150 }, error: {} })
+            .reply(200, { success: true, data: { id: 3, price: 2000, departureTime: TOMORROW, totalSeats: 150 }, error: {} })
             .patch("/api/v1/flights/3/seats", (body) => { seatCalls.push(body); return true; })
             .times(2)
             .reply(200, { success: true, data: {}, error: {} });
@@ -135,7 +136,7 @@ describe("createBooking", () => {
         let seatCalls = 0;
         nock(FLIGHT_SERVICE)
             .get("/api/v1/flights/3")
-            .reply(200, { success: true, data: { id: 3, price: 2000, totalSeats: 150 }, error: {} })
+            .reply(200, { success: true, data: { id: 3, price: 2000, departureTime: TOMORROW, totalSeats: 150 }, error: {} })
             .patch("/api/v1/flights/3/seats")
             .reply(200, () => { seatCalls += 1; return { success: true }; });
 
@@ -157,7 +158,7 @@ describe("createBooking when the flight service says no", () => {
         // someone else took the last seat between the two calls
         nock(FLIGHT_SERVICE)
             .get("/api/v1/flights/3")
-            .reply(200, { success: true, data: { id: 3, price: 2000, totalSeats: 2 }, error: {} })
+            .reply(200, { success: true, data: { id: 3, price: 2000, departureTime: TOMORROW, totalSeats: 2 }, error: {} })
             .patch("/api/v1/flights/3/seats")
             .reply(400, { success: false, data: {}, error: { explanation: "Not enough remaining seats" } });
 
@@ -166,6 +167,19 @@ describe("createBooking when the flight service says no", () => {
         expect(error).toMatchObject({ statusCode: 400, explanation: "Not enough remaining seats" });
         expect(() => JSON.stringify(errorResponse(error))).not.toThrow();
         expect(transaction.rollbacks).toBe(1);
+    });
+
+    it("does not book a flight that already left", async () => {
+        let transactions = 0;
+        patch(db.sequelize, "transaction", async () => { transactions += 1; return fakeTransaction(); });
+        nock(FLIGHT_SERVICE)
+            .get("/api/v1/flights/3")
+            .reply(200, { success: true, data: { id: 3, price: 2000, departureTime: "2020-01-01T09:00:00Z", totalSeats: 50 }, error: {} });
+
+        await expect(
+            BookingService.createBooking({ flightId: 3, userId: 7, noOfSeats: 1 })
+        ).rejects.toMatchObject({ statusCode: 400, explanation: "This flight has already left" });
+        expect(transactions).toBe(0);
     });
 
     it("gives 404 for a flight that does not exist", async () => {

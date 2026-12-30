@@ -32,15 +32,19 @@ async function safeRollback(transaction) {
 }
 
 async function createBooking(data) {
+    // check the flight first, no need to keep a database connection busy for that
+    const flightData = await FlightClientService.getFlight(data.flightId);
+    if (new Date(flightData.departureTime) <= new Date()) {
+        throw new AppError("This flight has already left", StatusCodes.BAD_REQUEST);
+    }
+    if (data.noOfSeats > flightData.totalSeats) {
+        throw new AppError("Not enough seats available", StatusCodes.BAD_REQUEST);
+    }
+
     const transaction = await db.sequelize.transaction();
     let seatsReserved = false;
 
     try {
-        const flightData = await FlightClientService.getFlight(data.flightId);
-        if (data.noOfSeats > flightData.totalSeats) {
-            throw new AppError("Not enough seats available", StatusCodes.BAD_REQUEST);
-        }
-
         const totalBillingAmount = data.noOfSeats * flightData.price;
         const bookingPayload = { ...data, totalCost: totalBillingAmount };
         const booking = await bookingRepository.createBooking(bookingPayload, transaction);
@@ -51,19 +55,15 @@ async function createBooking(data) {
         await transaction.commit();
         return booking;
     } catch (error) {
-        // Must not throw: the compensation below is the whole point of this catch.
         await safeRollback(transaction);
 
         if (seatsReserved) {
-            // The booking row is gone but the seats are not. Put them back.
+            // the booking was not saved but its seats are already taken, so give them back
             try {
                 await FlightClientService.releaseSeats(data.flightId, data.noOfSeats);
-                Logger.info(
-                    `Compensated a failed booking: restored ${data.noOfSeats} seat(s) on flight ${data.flightId}`
-                );
-            } catch (compensationError) {
+            } catch (releaseError) {
                 Logger.error(
-                    `SEAT LEAK: could not restore ${data.noOfSeats} seat(s) on flight ${data.flightId} after a failed booking: ${compensationError.message}`
+                    `Could not return ${data.noOfSeats} seat(s) to flight ${data.flightId} after a failed booking: ${releaseError.message}`
                 );
             }
         }
