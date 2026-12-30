@@ -3,17 +3,29 @@
 const { StatusCodes } = require("http-status-codes");
 const { Op } = require("sequelize");
 
-const { FlightRepository } = require("../repositories");
+const { FlightRepository, AirplaneRepository } = require("../repositories");
 const AppError = require("../utils/errors/app_error");
 const toAppError = require("../utils/helpers/database_error");
 
 const flightRepository = new FlightRepository();
+const airplaneRepository = new AirplaneRepository();
 
 async function createFlight(data) {
     try {
+        const airplane = await airplaneRepository.get(data.airplaneId);
+        if (data.totalSeats > airplane.capacity) {
+            throw new AppError(
+                `This airplane has only ${airplane.capacity} seats`,
+                StatusCodes.BAD_REQUEST
+            );
+        }
+
         const flight = await flightRepository.create(data);
         return flight;
     } catch (error) {
+        if (error.statusCode == StatusCodes.NOT_FOUND) {
+            throw new AppError("The airplane for this flight is not present", StatusCodes.BAD_REQUEST);
+        }
         throw toAppError(error, "Cannot create a new flight object");
     }
 }

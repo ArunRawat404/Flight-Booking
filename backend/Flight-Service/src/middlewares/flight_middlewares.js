@@ -29,6 +29,14 @@ const REQUIRED_CREATE_FIELDS = [
     ["totalSeats", "Total Seats not found in the incoming request in correct form"]
 ];
 
+function isPositiveInteger(value) {
+    return Number.isInteger(Number(value)) && Number(value) > 0;
+}
+
+function isValidDate(value) {
+    return !Number.isNaN(new Date(value).getTime());
+}
+
 function validateCreateRequest(req, res, next) {
     const body = req.body || {};
 
@@ -36,6 +44,22 @@ function validateCreateRequest(req, res, next) {
         if (!body[field]) {
             return rejectRequest(res, CREATE_FAILURE_MESSAGE, explanation);
         }
+    }
+
+    if (!isPositiveInteger(body.price)) {
+        return rejectRequest(res, CREATE_FAILURE_MESSAGE, "Price should be a whole number greater than 0");
+    }
+    if (!isPositiveInteger(body.totalSeats)) {
+        return rejectRequest(res, CREATE_FAILURE_MESSAGE, "Total seats should be a whole number greater than 0");
+    }
+    if (String(body.departureAirportId).toUpperCase() === String(body.arrivalAirportId).toUpperCase()) {
+        return rejectRequest(res, CREATE_FAILURE_MESSAGE, "Departure and arrival airport cannot be the same");
+    }
+    if (!isValidDate(body.departureTime) || !isValidDate(body.arrivalTime)) {
+        return rejectRequest(res, CREATE_FAILURE_MESSAGE, "Departure and arrival time should be valid dates");
+    }
+    if (compareTime(new Date(), body.departureTime)) {
+        return rejectRequest(res, CREATE_FAILURE_MESSAGE, "Departure time should be in the future");
     }
 
     // Checking if departure time is earlier than arrival time
