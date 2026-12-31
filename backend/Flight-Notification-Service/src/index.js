@@ -10,16 +10,27 @@ const apiRoutes = require("./routes");
 
 const CONSUMER_RETRY_MS = 5000;
 
+function retryLater(message, channel, attempt) {
+    channel.sendToQueue(Queue.getRetryQueueName(), message.content, {
+        persistent: true,
+        expiration: ServerConfig.EMAIL_RETRY_DELAY_MS,
+        headers: { "x-attempt": attempt + 1 }
+    });
+}
+
+function moveToFailed(message, channel) {
+    channel.sendToQueue(Queue.getFailedQueueName(), message.content, { persistent: true });
+}
+
 async function handleNotification(message, channel) {
-    const raw = message.content.toString();
+    const attempt = message.properties?.headers?.["x-attempt"] ?? 1;
 
     let payload;
     try {
-        payload = JSON.parse(raw);
+        payload = JSON.parse(message.content.toString());
     } catch (error) {
-        Logger.error(
-            `Discarding notification message that is not valid JSON (${error.message}); raw content: ${raw}`
-        );
+        Logger.error(`Notification is not valid JSON, moving it to the failed queue: ${error.message}`);
+        moveToFailed(message, channel);
         channel.ack(message);
         return;
     }
@@ -31,15 +42,19 @@ async function handleNotification(message, channel) {
             payload.subject,
             payload.text
         );
-        channel.ack(message);
         Logger.info(`Notification email sent to ${payload.recipientEmail}`);
     } catch (error) {
-        // not requeued, otherwise one bad email would block all the others
-        channel.nack(message, false, false);
-        Logger.error(
-            `Dropping notification for ${payload.recipientEmail} after send failure: ${error.message}`
-        );
+        const result = `Email to ${payload.recipientEmail} failed (${attempt}/${ServerConfig.EMAIL_MAX_ATTEMPTS}): ${error.message}`;
+        if (attempt < ServerConfig.EMAIL_MAX_ATTEMPTS) {
+            retryLater(message, channel, attempt);
+            Logger.error(`${result}. Trying again in ${ServerConfig.EMAIL_RETRY_DELAY_MS / 1000}s`);
+        } else {
+            moveToFailed(message, channel);
+            Logger.error(`${result}. Moved to the failed queue`);
+        }
     }
+    // the message is sent or saved in another queue by now, so remove it from this one
+    channel.ack(message);
 }
 
 async function startConsumer() {

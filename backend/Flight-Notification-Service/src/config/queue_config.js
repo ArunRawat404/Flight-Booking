@@ -20,6 +20,14 @@ function getQueueName() {
     return ServerConfig.NOTIFICATION_QUEUE;
 }
 
+function getRetryQueueName() {
+    return `${getQueueName()}.retry`;
+}
+
+function getFailedQueueName() {
+    return `${getQueueName()}.failed`;
+}
+
 function getBrokerUrl() {
     return ServerConfig.RABBITMQ_URL;
 }
@@ -87,6 +95,14 @@ async function connectQueue() {
                 channel = await connection.createChannel();
 
                 await channel.assertQueue(queue, { durable: true });
+                // messages wait here until they expire, then RabbitMQ moves them back to the main queue
+                await channel.assertQueue(getRetryQueueName(), {
+                    durable: true,
+                    deadLetterExchange: "",
+                    deadLetterRoutingKey: queue
+                });
+                // emails which failed every time, kept so they can be checked and sent again by hand
+                await channel.assertQueue(getFailedQueueName(), { durable: true });
                 await channel.prefetch(1);
 
                 attachLifecycleHandlers(connection);
@@ -163,6 +179,8 @@ module.exports = {
     consume,
     getChannel,
     getQueueName,
+    getRetryQueueName,
+    getFailedQueueName,
     isConnected,
     closeQueue
 };
