@@ -56,7 +56,12 @@ export function BookingPage() {
         const b = res.data.find((x) => x.id === id);
         if (b) {
           setBooking(b);
-          setStage(b.status === 'booked' ? 'success' : 'pay');
+          if (b.status === 'cancelled') {
+            setOutcome({ status: b.status, message: 'This booking is cancelled and its seats are released. You can book the flight again.' });
+            setStage('outcome');
+          } else {
+            setStage(b.status === 'booked' ? 'success' : 'pay');
+          }
         } else {
           setBooking(null);
           setError('');
@@ -312,10 +317,9 @@ function OutcomeScreen({
           <div className="grid place-items-center w-16 h-16 rounded-full bg-gold-100 text-gold-700 mx-auto mb-5">
             <AlertCircle className="w-9 h-9" />
           </div>
-          <h1 className="font-display font-bold text-2xl text-ink-900">Payment not confirmed</h1>
-          <p className="text-sm text-ink-500 mt-2">
-            The booking came back as <span className="font-semibold text-ink-800">{STATUS_LABEL[status] ?? status}</span> rather than booked.
-          </p>
+          <h1 className="font-display font-bold text-2xl text-ink-900">
+            {status === 'cancelled' ? 'Booking cancelled' : 'Payment not confirmed'}
+          </h1>
 
           <div className="mt-6 rounded-xl bg-sky-50 p-5 text-left">
             <div className="flex items-center justify-between mb-3">

@@ -7,6 +7,10 @@ import { useAuth } from '@/lib/auth';
 import { formatTime, formatDuration, durationMinutes, formatCurrency, formatDateLong, bookingStatusColor } from '@/lib/format';
 import { ErrorBanner, EmptyState } from '@/components/Feedback';
 
+function hasLeft(booking: Booking): boolean {
+  return Boolean(booking.flight) && new Date(booking.flight!.departureTime) <= new Date();
+}
+
 export function BookingsPage() {
   const { user } = useAuth();
   const nav = useNavigate();
@@ -33,8 +37,15 @@ export function BookingsPage() {
 
   if (!user) return null;
 
-  const active = bookings.filter((b) => b.status === 'booked' || b.status === 'initiated' || b.status === 'pending');
-  const past = bookings.filter((b) => b.status === 'cancelled');
+  const cancel = async (id: number): Promise<string | null> => {
+    const res = await api.cancelBooking(id);
+    if (!res.success) return res.message;
+    setBookings((all) => all.map((b) => (b.id === id ? { ...b, status: res.data.status } : b)));
+    return null;
+  };
+
+  const active = bookings.filter((b) => b.status !== 'cancelled' && !hasLeft(b));
+  const past = bookings.filter((b) => b.status === 'cancelled' || hasLeft(b));
 
   return (
     <div className="min-h-screen bg-sky-50 pt-20">
@@ -73,7 +84,7 @@ export function BookingsPage() {
               <section>
                 <h2 className="font-display font-semibold text-lg text-ink-800 mb-3">Upcoming</h2>
                 <div className="space-y-4">
-                  {active.map((b) => <BookingCard key={b.id} booking={b} onView={() => nav(`/booking/${b.id}`)} />)}
+                  {active.map((b) => <BookingCard key={b.id} booking={b} onView={() => nav(`/booking/${b.id}`)} onCancel={() => cancel(b.id)} />)}
                 </div>
               </section>
             )}
@@ -92,7 +103,14 @@ export function BookingsPage() {
   );
 }
 
-function BookingCard({ booking, onView }: { booking: Booking; onView: () => void }) {
+interface BookingCardProps {
+  booking: Booking;
+  onView: () => void;
+  /** Resolves with the error message, or null when it worked. Not given when it cannot be cancelled. */
+  onCancel?: () => Promise<string | null>;
+}
+
+function BookingCard({ booking, onView, onCancel }: BookingCardProps) {
   const flight = booking.flight;
   const status = bookingStatusColor(booking.status);
   const dur = flight ? durationMinutes(flight.departureTime, flight.arrivalTime) : 0;
@@ -142,7 +160,8 @@ function BookingCard({ booking, onView }: { booking: Booking; onView: () => void
             )}
           </div>
 
-          <div className="mt-5 flex justify-end">
+          <div className="mt-5 flex flex-wrap items-center justify-end gap-3">
+            {onCancel && <CancelButton paid={booking.status === 'booked'} onCancel={onCancel} />}
             <button onClick={onView} className="btn-outline text-sm">
               {booking.status === 'initiated' ? 'Complete payment' : 'View details'} <ArrowRight className="w-4 h-4" />
             </button>
@@ -154,6 +173,46 @@ function BookingCard({ booking, onView }: { booking: Booking; onView: () => void
           <button onClick={onView} className="btn-outline text-sm mt-3">View details</button>
         </div>
       )}
+    </div>
+  );
+}
+
+function CancelButton({ paid, onCancel }: { paid: boolean; onCancel: () => Promise<string | null> }) {
+  const [confirming, setConfirming] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [error, setError] = useState('');
+
+  const confirm = async () => {
+    setCancelling(true);
+    const message = await onCancel();
+    // when it works this card moves to the past trips, so only an error is left to show
+    if (message) {
+      setError(message);
+      setCancelling(false);
+      setConfirming(false);
+    }
+  };
+
+  if (!confirming) {
+    return (
+      <>
+        {error && <p className="text-xs text-danger-600">{error}</p>}
+        <button onClick={() => { setError(''); setConfirming(true); }} className="text-sm font-medium text-danger-600 hover:underline">
+          Cancel booking
+        </button>
+      </>
+    );
+  }
+
+  return (
+    <div className="flex items-center gap-3 text-sm">
+      <span className="text-ink-600">{paid ? 'Cancel and get a refund?' : 'Cancel this booking?'}</span>
+      <button onClick={confirm} disabled={cancelling} className="font-semibold text-danger-600 hover:underline disabled:opacity-60">
+        {cancelling ? 'Cancelling…' : 'Yes, cancel'}
+      </button>
+      <button onClick={() => setConfirming(false)} disabled={cancelling} className="font-medium text-ink-500 hover:underline">
+        Keep it
+      </button>
     </div>
   );
 }

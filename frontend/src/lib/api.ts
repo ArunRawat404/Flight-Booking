@@ -477,6 +477,17 @@ export const api = {
     });
   },
 
+  async cancelBooking(bookingId: number): Promise<ApiResponse<Booking>> {
+    if (isDemoMode()) {
+      await delay(400);
+      const b = demoBookings.find((x) => x.id === bookingId);
+      if (!b) return err('Booking not found');
+      b.status = 'cancelled';
+      return ok(b);
+    }
+    return request<Booking>(`/bookingService/api/v1/bookings/${bookingId}/cancel`, { method: 'POST' });
+  },
+
   async getBookings(): Promise<ApiResponse<Booking[]>> {
     if (isDemoMode()) {
       await delay(400);
