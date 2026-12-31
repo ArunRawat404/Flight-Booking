@@ -1,7 +1,7 @@
 const { StatusCodes } = require("http-status-codes");
 
 const AppError = require("../utils/errors/app_error");
-const { BookingRepository } = require("../repositories");
+const { BookingRepository, PaymentRepository } = require("../repositories");
 const { ServerConfig, Queue, Logger } = require("../config");
 const FlightClientService = require("./flight_client_service");
 const UserLookupService = require("./user_lookup_service");
@@ -12,6 +12,7 @@ const { Enums } = require("../utils/common");
 const { BOOKED, CANCELLED } = Enums.BOOKING_STATUS;
 
 const bookingRepository = new BookingRepository();
+const paymentRepository = new PaymentRepository();
 
 const MAX_BOOKINGS_RETURNED = 100;
 const MAX_EXPIRED_PER_RUN = 100;
@@ -83,6 +84,13 @@ async function makePayment(data) {
             throw new AppError("Not able to find the booking", StatusCodes.NOT_FOUND);
         }
         if (bookingDetails.status == BOOKED) {
+            const payment = await paymentRepository.getByBookingId(bookingDetails.id, transaction);
+            // Same key means the client is repeating a payment that already went through,
+            // for example when the first reply got lost. Give the same answer again.
+            if (payment?.idempotencyKey === data.idempotencyKey) {
+                await safeRollback(transaction);
+                return bookingDetails;
+            }
             throw new AppError("This booking is already paid", StatusCodes.CONFLICT);
         }
         if (bookingDetails.status == CANCELLED) {
@@ -109,7 +117,13 @@ async function makePayment(data) {
             throw new AppError("The booking has expired", StatusCodes.BAD_REQUEST);
         }
 
-        // Payment is assumed successful — there is no real payment integration.
+        // There is no real payment gateway yet, so the payment is assumed successful
+        await paymentRepository.createPayment({
+            bookingId: bookingDetails.id,
+            userId: bookingDetails.userId,
+            amount: bookingDetails.totalCost,
+            idempotencyKey: data.idempotencyKey
+        }, transaction);
         await bookingRepository.update(data.bookingId, { status: BOOKED }, transaction);
 
         await transaction.commit();
@@ -117,6 +131,9 @@ async function makePayment(data) {
         // The expiry branch already rolled back; safeRollback tolerates that and a
         // failed commit, neither of which may replace the error being reported.
         await safeRollback(transaction);
+        if (error.name == "SequelizeUniqueConstraintError") {
+            throw new AppError("This idempotency key is already used for another payment", StatusCodes.CONFLICT);
+        }
         throw error;
     }
 

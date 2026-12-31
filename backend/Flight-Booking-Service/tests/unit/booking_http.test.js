@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, afterEach } from "vitest";
 import { createRequire } from "module";
 
 const require = createRequire(import.meta.url);
@@ -7,7 +7,6 @@ const AppError = require("../../src/utils/errors/app_error.js");
 const BookingService = require("../../src/services/booking_service.js");
 const BookingController = require("../../src/controllers/booking_controller.js");
 const BookingMiddlewares = require("../../src/middlewares/booking_middlewares.js");
-const IdempotencyStore = require("../../src/utils/common/idempotency_store.js");
 
 function mockResponse() {
     return {
@@ -32,10 +31,6 @@ function stub(name, impl) {
     if (!(name in originals)) originals[name] = BookingService[name];
     BookingService[name] = impl;
 }
-
-beforeEach(() => {
-    IdempotencyStore.clear();
-});
 
 afterEach(() => {
     for (const [name, impl] of Object.entries(originals)) BookingService[name] = impl;
@@ -70,15 +65,25 @@ describe("validateCreateBookingRequest", () => {
 });
 
 describe("validatePaymentRequest", () => {
+    const KEY = { "x-idempotency-key": "key-1" };
+
+    it("needs an idempotency key of a sensible length", () => {
+        const body = { bookingId: 11, totalCost: 9798 };
+        for (const key of [undefined, "", "   ", "x".repeat(101)]) {
+            const { res, called } = runMiddleware(BookingMiddlewares.validatePaymentRequest, { headers: { "x-idempotency-key": key }, body });
+            expect(called).toBe(false);
+            expect(res.statusCode).toBe(StatusCodes.BAD_REQUEST);
+        }
+        expect(runMiddleware(BookingMiddlewares.validatePaymentRequest, { headers: KEY, body }).called).toBe(true);
+    });
+
     it("allows a totalCost of zero but rejects a negative one", () => {
         expect(runMiddleware(
-            BookingMiddlewares.validatePaymentRequest,
-            { body: { bookingId: 1, userId: 7, totalCost: 0 } }
+            BookingMiddlewares.validatePaymentRequest, { headers: KEY, body: { bookingId: 1, userId: 7, totalCost: 0 } }
         ).called).toBe(true);
 
         expect(runMiddleware(
-            BookingMiddlewares.validatePaymentRequest,
-            { body: { bookingId: 1, userId: 7, totalCost: -5 } }
+            BookingMiddlewares.validatePaymentRequest, { headers: KEY, body: { bookingId: 1, userId: 7, totalCost: -5 } }
         ).called).toBe(false);
     });
 });
@@ -142,7 +147,7 @@ describe("getBookings", () => {
     });
 });
 
-describe("makePayment idempotency ordering", () => {
+describe("makePayment", () => {
     const body = { bookingId: 11, userId: 7, totalCost: 9798 };
 
     it("returns the committed booking as data on success", async () => {
@@ -154,53 +159,6 @@ describe("makePayment idempotency ordering", () => {
         expect(res.statusCode).toBe(StatusCodes.OK);
         expect(res.body.data).toEqual(BOOKING);
         expect(res.body.data.status).toBe("booked");
-    });
-
-    it("rejects an absent or blank key with 400", async () => {
-        stub("makePayment", async () => BOOKING);
-
-        for (const headers of [{}, { "x-idempotency-key": "" }, { "x-idempotency-key": "   " }]) {
-            const res = mockResponse();
-            await BookingController.makePayment({ user: USER, headers, body }, res);
-
-            expect(res.statusCode).toBe(StatusCodes.BAD_REQUEST);
-            expect(String(res.body.error.explanation)).toMatch(/x-idempotency-key/);
-        }
-    });
-
-    it("refuses a replay of a key that already succeeded", async () => {
-        let calls = 0;
-        stub("makePayment", async () => { calls += 1; return BOOKING; });
-
-        const first = mockResponse();
-        await BookingController.makePayment({ user: USER, headers: { "x-idempotency-key": "k2" }, body }, first);
-        const second = mockResponse();
-        await BookingController.makePayment({ user: USER, headers: { "x-idempotency-key": "k2" }, body }, second);
-
-        expect(first.statusCode).toBe(StatusCodes.OK);
-        expect(second.statusCode).toBe(StatusCodes.BAD_REQUEST);
-        expect(String(second.body.error.explanation)).toMatch(/cannot retry/i);
-        // The service was invoked exactly once: no second booking update.
-        expect(calls).toBe(1);
-    });
-
-    it("leaves the key REUSABLE after a failed attempt", async () => {
-        stub("makePayment", async () => {
-            throw new AppError("The payment amount doesn't match the booking", StatusCodes.BAD_REQUEST);
-        });
-        const failed = mockResponse();
-        await BookingController.makePayment({ user: USER, headers: { "x-idempotency-key": "k3" }, body }, failed);
-
-        expect(failed.statusCode).toBe(StatusCodes.BAD_REQUEST);
-        expect(IdempotencyStore.has("k3")).toBe(false);
-
-        // Same key, corrected request, now succeeds.
-        stub("makePayment", async () => BOOKING);
-        const retried = mockResponse();
-        await BookingController.makePayment({ user: USER, headers: { "x-idempotency-key": "k3" }, body }, retried);
-
-        expect(retried.statusCode).toBe(StatusCodes.OK);
-        expect(retried.body.data).toEqual(BOOKING);
     });
 
     it("surfaces an expired booking as 400 rather than 500", async () => {

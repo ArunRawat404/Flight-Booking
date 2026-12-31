@@ -12,7 +12,13 @@ const BOOKING_STATUS = {
     PENDING: "pending"
 }
 
+const PAYMENT_STATUS = {
+    PAID: "paid",
+    REFUNDED: "refunded"
+}
+
 module.exports = {
     SEAT_TYPE,
-    BOOKING_STATUS
+    BOOKING_STATUS,
+    PAYMENT_STATUS
 }

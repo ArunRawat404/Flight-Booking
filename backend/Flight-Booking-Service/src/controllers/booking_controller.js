@@ -2,7 +2,6 @@ const { StatusCodes } = require("http-status-codes");
 
 const { BookingService } = require("../services");
 const { successResponse, errorResponse } = require("../utils/common");
-const IdempotencyStore = require("../utils/common/idempotency_store");
 
 function statusFor(error) {
     return error?.statusCode ?? StatusCodes.INTERNAL_SERVER_ERROR;
@@ -35,39 +34,13 @@ async function getBookings(req, res) {
 }
 
 async function makePayment(req, res) {
-    const idempotencyKey = req.headers["x-idempotency-key"];
-
-    if (typeof idempotencyKey !== "string" || idempotencyKey.trim() === "") {
-        return res.status(StatusCodes.BAD_REQUEST)
-            .json(errorResponse(
-                {
-                    explanation: "The 'x-idempotency-key' header is missing: send a key generated once per payment attempt",
-                    statusCode: StatusCodes.BAD_REQUEST
-                },
-                "Something went wrong while making the payment"
-            ));
-    }
-
-    if (IdempotencyStore.has(idempotencyKey)) {
-        return res.status(StatusCodes.BAD_REQUEST)
-            .json(errorResponse(
-                {
-                    explanation: "Cannot retry a successful payment: this idempotency key has already been used",
-                    statusCode: StatusCodes.BAD_REQUEST
-                },
-                "Something went wrong while making the payment"
-            ));
-    }
-
     try {
         const booking = await BookingService.makePayment({
             totalCost: req.body.totalCost,
             userId: req.user.id,
-            bookingId: req.body.bookingId
+            bookingId: req.body.bookingId,
+            idempotencyKey: req.headers["x-idempotency-key"]
         });
-
-        IdempotencyStore.record(idempotencyKey);
-
         return res.status(StatusCodes.OK)
             .json(successResponse(booking, "Successfully completed the payment"));
     } catch (error) {

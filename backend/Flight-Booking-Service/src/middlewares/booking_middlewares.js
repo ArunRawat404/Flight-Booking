@@ -36,10 +36,20 @@ function validateCreateBookingRequest(req, res, next) {
     return next();
 }
 
+const MAX_KEY_LENGTH = 100;
 const PAYMENT_FAILURE_MESSAGE = "Something went wrong while making the payment";
 
 function validatePaymentRequest(req, res, next) {
     const body = req.body || {};
+    const idempotencyKey = req.headers["x-idempotency-key"]?.trim();
+
+    if (!idempotencyKey || idempotencyKey.length > MAX_KEY_LENGTH) {
+        return reject(
+            res,
+            PAYMENT_FAILURE_MESSAGE,
+            `Send a new 'x-idempotency-key' header for every payment, up to ${MAX_KEY_LENGTH} characters`
+        );
+    }
 
     if (!isPositiveInteger(body.bookingId)) {
         return reject(res, PAYMENT_FAILURE_MESSAGE, "bookingId must be a positive integer");

@@ -7,6 +7,7 @@ const nock = require("nock");
 const ServerConfig = require("../../src/config/server_config.js");
 const Queue = require("../../src/config/queue_config.js");
 const BookingRepository = require("../../src/repositories/booking_repository.js");
+const PaymentRepository = require("../../src/repositories/payment_repository.js");
 const UserLookupService = require("../../src/services/user_lookup_service.js");
 const db = require("../../src/models");
 const BookingService = require("../../src/services/booking_service.js");
@@ -43,7 +44,7 @@ function fakeTransaction({ commitFails = false } = {}) {
 
 const saved = {};
 function patch(object, key, value) {
-    const id = `${object === ServerConfig ? "cfg" : object === Queue ? "queue" : object === db.sequelize ? "db" : object === UserLookupService ? "lookup" : "repo"}:${key}`;
+    const id = `${object === ServerConfig ? "cfg" : object === Queue ? "queue" : object === db.sequelize ? "db" : object === UserLookupService ? "lookup" : object === PaymentRepository.prototype ? "payments" : "repo"}:${key}`;
     if (!(id in saved)) saved[id] = [object, key, object[key]];
     object[key] = value;
 }
@@ -67,6 +68,8 @@ beforeEach(() => {
     patch(ServerConfig, "FLIGHT_SERVICE", FLIGHT_SERVICE);
     patch(ServerConfig, "GATEWAY_INTERNAL_URL", GATEWAY);
     patch(ServerConfig, "BOOKING_EXPIRY_MS", 300000);
+    patch(PaymentRepository.prototype, "createPayment", async (data) => data);
+    patch(PaymentRepository.prototype, "getByBookingId", async () => ({ idempotencyKey: "first-key" }));
     // Never touch a real broker from a unit test.
     patch(Queue, "sendData", async () => true);
 });
@@ -318,6 +321,51 @@ describe("makePayment", () => {
         // The payment transaction rolled back; the cancellation committed.
         expect(transactions[0].rollbacks).toBe(1);
         expect(transactions[1].commits).toBe(1);
+    });
+});
+
+describe("makePayment idempotency key", () => {
+    it("saves the payment with its key in the same transaction", async () => {
+        const transaction = fakeTransaction();
+        patch(db.sequelize, "transaction", async () => transaction);
+        patch(BookingRepository.prototype, "get", async () => bookingRow());
+        patch(BookingRepository.prototype, "update", async () => [1]);
+        patch(UserLookupService, "getUserEmail", async () => null);
+        let saved;
+        patch(PaymentRepository.prototype, "createPayment", async (data, tx) => { saved = { data, tx }; });
+
+        await BookingService.makePayment({ bookingId: 11, userId: 7, totalCost: 4000, idempotencyKey: "k1" });
+
+        expect(saved.data).toEqual({ bookingId: 11, userId: 7, amount: 4000, idempotencyKey: "k1" });
+        expect(saved.tx).toBe(transaction);
+    });
+
+    it("gives the same booking back without a second payment or email when repeated", async () => {
+        patch(db.sequelize, "transaction", async () => fakeTransaction());
+        patch(BookingRepository.prototype, "get", async () => bookingRow({ status: "booked" }));
+        let payments = 0, emails = 0;
+        patch(PaymentRepository.prototype, "createPayment", async () => { payments += 1; });
+        patch(Queue, "sendData", async () => { emails += 1; });
+
+        const booking = await BookingService.makePayment({ bookingId: 11, userId: 7, totalCost: 4000, idempotencyKey: "first-key" });
+
+        expect(booking.status).toBe("booked");
+        expect(payments).toBe(0);
+        expect(emails).toBe(0);
+    });
+
+    it("gives 409 when the key belongs to another payment", async () => {
+        const transaction = fakeTransaction();
+        patch(db.sequelize, "transaction", async () => transaction);
+        patch(BookingRepository.prototype, "get", async () => bookingRow());
+        patch(PaymentRepository.prototype, "createPayment", async () => {
+            throw Object.assign(new Error("Validation error"), { name: "SequelizeUniqueConstraintError" });
+        });
+
+        await expect(
+            BookingService.makePayment({ bookingId: 11, userId: 7, totalCost: 4000, idempotencyKey: "used" })
+        ).rejects.toMatchObject({ statusCode: 409 });
+        expect(transaction.rollbacks).toBe(1);
     });
 });
 
