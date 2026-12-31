@@ -140,33 +140,26 @@ async function makePayment(data) {
     const confirmedBooking = await bookingRepository.get(data.bookingId);
 
     // Best-effort notification: never fails the payment.
-    await publishBookingNotification(confirmedBooking);
+    await notifyUser(
+        confirmedBooking,
+        "Flight Booked",
+        `Booking successfully done for the booking ${confirmedBooking.id}`
+    );
 
     return confirmedBooking;
 }
 
-async function publishBookingNotification(booking) {
+// The booking is already saved at this point, so a failed notification should not fail the request
+async function notifyUser(booking, subject, text) {
     try {
         const recipientEmail = await UserLookupService.getUserEmail(booking.userId);
         if (!recipientEmail) {
-            Logger.error(
-                `Booking ${booking.id} is confirmed but its owner's email could not be resolved; no notification sent`
-            );
+            Logger.error(`No email found for user ${booking.userId}, "${subject}" not sent for booking ${booking.id}`);
             return;
         }
-
-        await Queue.sendData({
-            recipientEmail,
-            subject: "Flight Booked",
-            text: `Booking successfully done for the booking ${booking.id}`
-        });
-        Logger.info(`Queued a confirmation notification for booking ${booking.id}`);
+        await Queue.sendData({ recipientEmail, subject, text });
     } catch (error) {
-        // `sendData` throws when the broker channel is unavailable, precisely so
-        // this is logged rather than silently dropped.
-        Logger.error(
-            `Booking ${booking.id} is confirmed but the notification could not be queued: ${error.message}`
-        );
+        Logger.error(`Could not queue "${subject}" for booking ${booking.id}: ${error.message}`);
     }
 }
 
@@ -179,6 +172,13 @@ async function releaseSeats(booking) {
     }
 }
 
+// The booking row should be locked by the given transaction
+async function cancelAndReleaseSeats(booking, transaction) {
+    await bookingRepository.update(booking.id, { status: CANCELLED }, transaction);
+    // If this fails the caller rolls back and the booking stays as it was, so seats are never lost
+    await releaseSeats(booking);
+}
+
 async function cancelUnpaidBooking(bookingId) {
     const transaction = await db.sequelize.transaction();
     try {
@@ -189,16 +189,63 @@ async function cancelUnpaidBooking(bookingId) {
             return false;
         }
 
-        await bookingRepository.update(bookingId, { status: CANCELLED }, transaction);
-        // If this fails the booking stays unpaid and the next run tries again, so seats are never lost
-        await releaseSeats(booking);
-
+        await cancelAndReleaseSeats(booking, transaction);
         await transaction.commit();
         return true;
     } catch (error) {
         await safeRollback(transaction);
         throw error;
     }
+}
+
+async function checkFlightNotLeft(flightId) {
+    try {
+        const flight = await FlightClientService.getFlight(flightId);
+        if (new Date(flight.departureTime) <= new Date()) {
+            throw new AppError("This flight has already left, so the booking cannot be cancelled", StatusCodes.BAD_REQUEST);
+        }
+    } catch (error) {
+        // the flight was removed, the user should still be able to cancel
+        if (error.statusCode != StatusCodes.NOT_FOUND) throw error;
+    }
+}
+
+// Cancel by the user who booked it
+async function cancelBooking(data) {
+    const { flightId, userId } = await bookingRepository.get(data.bookingId);
+    if (userId != data.userId) {
+        throw new AppError("Not able to find the booking", StatusCodes.NOT_FOUND);
+    }
+    await checkFlightNotLeft(flightId);
+
+    const transaction = await db.sequelize.transaction();
+    let wasPaid;
+    try {
+        const booking = await bookingRepository.get(data.bookingId, transaction);
+        if (booking.status == CANCELLED) {
+            throw new AppError("This booking is already cancelled", StatusCodes.CONFLICT);
+        }
+        wasPaid = booking.status == BOOKED;
+        if (wasPaid) {
+            await paymentRepository.markRefunded(booking.id, transaction);
+        }
+
+        await cancelAndReleaseSeats(booking, transaction);
+        await transaction.commit();
+    } catch (error) {
+        await safeRollback(transaction);
+        throw error;
+    }
+
+    const cancelledBooking = await bookingRepository.get(data.bookingId);
+    if (wasPaid) {
+        await notifyUser(
+            cancelledBooking,
+            "Booking Cancelled",
+            `Your booking ${cancelledBooking.id} is cancelled. Rs ${cancelledBooking.totalCost} will be refunded.`
+        );
+    }
+    return cancelledBooking;
 }
 
 async function cancelExpiredBookings() {
@@ -265,6 +312,7 @@ async function fetchFlightsFor(bookings) {
 module.exports = {
     createBooking,
     makePayment,
+    cancelBooking,
     cancelUnpaidBooking,
     cancelExpiredBookings,
     getBookingsByUser

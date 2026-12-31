@@ -1,6 +1,9 @@
 const CrudRepository = require("./crud_repository");
 const { Payment } = require("../models");
 
+const { Enums } = require("../utils/common");
+const { REFUNDED } = Enums.PAYMENT_STATUS;
+
 class PaymentRepository extends CrudRepository {
     constructor() {
         super(Payment);
@@ -8,6 +11,14 @@ class PaymentRepository extends CrudRepository {
 
     async createPayment(data, transaction) {
         const response = await Payment.create(data, { transaction: transaction });
+        return response;
+    }
+
+    async markRefunded(bookingId, transaction) {
+        const response = await Payment.update({ status: REFUNDED }, {
+            where: { bookingId: bookingId },
+            transaction: transaction
+        });
         return response;
     }
 

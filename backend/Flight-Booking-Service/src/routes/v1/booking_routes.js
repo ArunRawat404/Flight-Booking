@@ -20,4 +20,9 @@ router.post("/payments",
     BookingMiddlewares.validatePaymentRequest,
     BookingController.makePayment);
 
+// POST /api/v1/bookings/:id/cancel
+router.post("/:id/cancel",
+    BookingMiddlewares.validateBookingId,
+    BookingController.cancelBooking);
+
 module.exports = router;

@@ -392,6 +392,64 @@ describe("makePayment never changes a booking it should not", () => {
     });
 });
 
+describe("cancelBooking by the user", () => {
+    function setup(row, { departureTime = TOMORROW, seatStatus = 200 } = {}) {
+        const result = { transaction: fakeTransaction(), refunds: 0, emails: [], seats: null };
+        let current = row;
+        patch(db.sequelize, "transaction", async () => result.transaction);
+        patch(BookingRepository.prototype, "get", async () => current);
+        patch(BookingRepository.prototype, "update", async (id, data) => { current = { ...current, ...data }; return [1]; });
+        patch(PaymentRepository.prototype, "markRefunded", async () => { result.refunds += 1; });
+        patch(UserLookupService, "getUserEmail", async () => "owner@example.com");
+        patch(Queue, "sendData", async (email) => { result.emails.push(email); });
+        nock(FLIGHT_SERVICE)
+            .get("/api/v1/flights/3").reply(200, { success: true, data: { id: 3, departureTime }, error: {} })
+            .patch("/api/v1/flights/3/seats", (body) => { result.seats = body; return true; })
+            .reply(seatStatus, { success: seatStatus === 200, data: {}, error: {} });
+        return result;
+    }
+    const cancel = (userId = 7) => BookingService.cancelBooking({ bookingId: 11, userId });
+
+    it("refunds a paid booking, returns the seats and sends an email", async () => {
+        const result = setup(bookingRow({ status: "booked" }));
+
+        await expect(cancel()).resolves.toMatchObject({ status: "cancelled" });
+
+        expect(result.refunds).toBe(1);
+        expect(result.seats).toEqual({ seats: 2, dec: 0 });
+        expect(result.emails).toHaveLength(1);
+        expect(result.emails[0].subject).toBe("Booking Cancelled");
+        expect(result.transaction.commits).toBe(1);
+    });
+
+    it("does not refund or email for an unpaid booking", async () => {
+        const result = setup(bookingRow());
+        await cancel();
+        expect(result.refunds).toBe(0);
+        expect(result.emails).toEqual([]);
+        expect(result.seats).toEqual({ seats: 2, dec: 0 });
+    });
+
+    it.each([
+        ["booking of another user", bookingRow({ status: "booked" }), {}, 99, 404],
+        ["flight that already left", bookingRow({ status: "booked" }), { departureTime: "2020-01-01T09:00:00Z" }, 7, 400],
+        ["booking cancelled before", bookingRow({ status: "cancelled" }), {}, 7, 409]
+    ])("refuses a %s", async (name, row, options, userId, statusCode) => {
+        const result = setup(row, options);
+        await expect(cancel(userId)).rejects.toMatchObject({ statusCode });
+        expect(result.seats).toBeNull();
+        expect(result.refunds).toBe(0);
+    });
+
+    it("keeps the booking when the seats cannot be returned", async () => {
+        const result = setup(bookingRow({ status: "booked" }), { seatStatus: 500 });
+        await expect(cancel()).rejects.toMatchObject({ statusCode: 503 });
+        expect(result.transaction.commits).toBe(0);
+        expect(result.transaction.rollbacks).toBe(1);
+        expect(result.emails).toEqual([]);
+    });
+});
+
 describe("cancelUnpaidBooking", () => {
     function setup(row) {
         const transaction = fakeTransaction();

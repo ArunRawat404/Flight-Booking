@@ -49,7 +49,22 @@ async function makePayment(req, res) {
     }
 }
 
+async function cancelBooking(req, res) {
+    try {
+        const booking = await BookingService.cancelBooking({
+            bookingId: req.params.id,
+            userId: req.user.id
+        });
+        return res.status(StatusCodes.OK)
+            .json(successResponse(booking, "Successfully cancelled the booking"));
+    } catch (error) {
+        return res.status(statusFor(error))
+            .json(errorResponse(error, "Something went wrong while cancelling the booking"));
+    }
+}
+
 module.exports = {
+    cancelBooking,
     createBooking,
     getBookings,
     makePayment
