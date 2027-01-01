@@ -3,7 +3,7 @@ const { Op } = require("sequelize");
 
 const CrudRepository = require("./crud_repository");
 const AppError = require("../utils/errors/app_error");
-const { Booking } = require("../models");
+const { Booking, Payment } = require("../models");
 
 const { Enums } = require("../utils/common");
 const { INITIATED, PENDING, CANCELLED } = Enums.BOOKING_STATUS;
@@ -51,6 +51,8 @@ class BookingRepository extends CrudRepository {
             where: {
                 userId: userId
             },
+            // paid or refunded, null when it was never paid
+            include: [{ model: Payment, as: "payment", attributes: ["status"] }],
             order: [["createdAt", "DESC"]],
             limit: limit
         });

@@ -9,7 +9,7 @@ const { PENDING, BOOKED, CANCELLED, INITIATED } = Enums.BOOKING_STATUS;
 module.exports = (sequelize, DataTypes) => {
   class Booking extends Model {
     static associate(models) {
-      // define association here
+      this.hasOne(models.Payment, { foreignKey: "bookingId", as: "payment" });
     }
   }
   Booking.init({

@@ -228,7 +228,7 @@ async function createUser(role) {
     const own = (await add("flights", flightBody({ flightNumber: "MY-1" }), demo.token)).data;
     check("a demo user can add a flight and book it", (await book(own, 1, demo)).status === 201 && (await book(own, 1, other)).status === 404);
     res = await request("POST", `${flights}/flights/${hidden}/cancel`, { token: demo.token });
-    check("cancelling the demo flight refunds the demo trip", res.status === 200 && (await trips(demo)).find((b) => b.id === sample.id).status === "cancelled", res);
+    check("cancelling the demo flight refunds the demo trip", res.status === 200 && (await trips(demo)).some((b) => b.id === sample.id && b.status === "cancelled" && b.payment.status === "refunded"), res);
     res = await book(cheap, 2, demo); const before = await seatsLeft(cheap); check("a demo user can book a normal flight", res.status === 201, res);
     sql(`UPDATE flight_gateway_db.Users SET createdAt = NOW() - INTERVAL 2 DAY WHERE id = ${demo.id}`);
     await startDemo();
