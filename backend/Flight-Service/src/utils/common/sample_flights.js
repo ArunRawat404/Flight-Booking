@@ -30,6 +30,18 @@ const DAILY_FLIGHTS = [
     ["SKY-125", "HYD", "BLR", "21:15", 75, "boeing777", 180, 2799, "C09"],
 ];
 
+/**
+ * Prices of the same flight change from day to day, like for a real airline: weekends and the next days cost more.
+ * It depends only on the flight and the day, so running it again gives the same price.
+ */
+function priceOn(basePrice, date, daysAhead) {
+    const weekday = date.getDay();
+    const weekend = { 5: 0.18, 6: 0.06, 0: 0.2 }[weekday] ?? (weekday === 2 || weekday === 3 ? -0.1 : 0);
+    const lastMinute = daysAhead <= 2 ? 0.14 : 0;
+    const demand = (((date.getDate() * 31 + basePrice) % 13) - 6) / 100;
+    return Math.round((basePrice * (1 + weekend + lastMinute + demand)) / 50) * 50 - 1;
+}
+
 /** All sample flights from today for the given number of days, leaving out the ones which already left. */
 function buildSchedule(now = new Date(), days = DAYS_AHEAD) {
     const flights = [];
@@ -46,7 +58,7 @@ function buildSchedule(now = new Date(), days = DAYS_AHEAD) {
                 arrivalAirportId: to,
                 departureTime,
                 arrivalTime: new Date(departureTime.getTime() + minutes * 60 * 1000),
-                price,
+                price: priceOn(price, departureTime, day),
                 boardingGate,
                 totalSeats
             });

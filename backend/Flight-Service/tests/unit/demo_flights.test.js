@@ -41,6 +41,9 @@ describe("sample flights", () => {
 
         expect(perDay[0]).toBeLessThan(DAILY_FLIGHTS.length);
         expect(perDay.slice(1)).toEqual([DAILY_FLIGHTS.length, DAILY_FLIGHTS.length]);
+        const prices = new Set(buildSchedule(now, 14).filter((f) => f.flightNumber === "SKY-101").map((f) => f.price));
+        expect(prices.size).toBeGreaterThan(3);
+        expect(buildSchedule(now, 14)).toEqual(buildSchedule(now, 14));
         expect(schedule.every((f) => f.departureTime > now && f.arrivalTime > f.departureTime)).toBe(true);
     });
 });
