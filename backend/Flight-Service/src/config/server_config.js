@@ -16,6 +16,9 @@ module.exports = {
 
     BOOKING_SERVICE: process.env.BOOKING_SERVICE,
 
+    // adds sample flights for the next 14 days, set to false when you have real flights
+    SAMPLE_FLIGHTS: process.env.SAMPLE_FLIGHTS !== "false",
+
     DB_HOST: process.env.DB_HOST || "localhost",
     DB_PORT: process.env.DB_PORT || "3306",
     DB_NAME: process.env.DB_NAME || "flight_service_db",
