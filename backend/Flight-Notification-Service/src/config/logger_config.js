@@ -7,7 +7,7 @@ const customFormat = printf(({ level, message, timestamp }) => {
 
 const logger = createLogger({
     format: combine(
-        timestamp({ format: "YYYY-MM-DD HH:MM:SS" }),
+        timestamp({ format: "YYYY-MM-DD HH:mm:ss" }),
         customFormat,
     ),
     transports: [

@@ -4,7 +4,7 @@ import { spawn } from "child_process";
 const PORT = 5188;
 const BASE = `http://127.0.0.1:${PORT}`;
 const ORIGIN = "http://localhost:5173";
-const MAX_REQUESTS = 3;
+const MAX_REQUESTS = 4;
 
 let child;
 
@@ -53,9 +53,25 @@ describe("CORS headers", () => {
         const res = await fetch(`${BASE}/api/v1/nope`, { headers: { Origin: ORIGIN } });
 
         expect(res.status).toBe(404);
+        expect((await res.json()).success).toBe(false);
         expect(res.headers.get("access-control-allow-origin")).toBe(ORIGIN);
         expect(res.headers.get("access-control-allow-origin")).not.toBe("*");
         expect(res.headers.get("access-control-allow-credentials")).toBe("true");
+    });
+});
+
+describe("Errors are always JSON", () => {
+    it("for a broken body, without showing file paths", async () => {
+        const res = await fetch(`${BASE}/api/v1/user/signin`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: "{broken"
+        });
+        const text = await res.text();
+
+        expect(res.status).toBe(400);
+        expect(JSON.parse(text).error.explanation).toBe("Request body is not valid JSON");
+        expect(text).not.toContain("node_modules");
     });
 });
 

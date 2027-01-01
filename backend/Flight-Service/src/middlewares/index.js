@@ -4,5 +4,6 @@ module.exports = {
     AirportMiddlewares: require("./airport_middlewares"),
     FLightMiddlewares: require("./flight_middlewares"),
     FlightQueryMiddlewares: require("./flight_query_middleware"),
-    InternalAuthMiddleware: require("./internal_auth_middleware")
+    InternalAuthMiddleware: require("./internal_auth_middleware"),
+    ErrorMiddlewares: require("./error_middlewares")
 }

@@ -11,7 +11,7 @@ const { createProxyMiddleware } = require("http-proxy-middleware");
 const { ServerConfig } = require("./config");
 const { errorResponse } = require("./utils/common");
 const apiRoutes = require("./routes");
-const { AuthRequestMiddlewares } = require("./middlewares");
+const { AuthRequestMiddlewares, ErrorMiddlewares } = require("./middlewares");
 const setForwardHeaders = require("./utils/helpers/forward_headers");
 
 const app = express();
@@ -102,6 +102,9 @@ app.use("/flightsService", AuthRequestMiddlewares.checkFlightAccess, upstreamPro
 app.use("/bookingService", AuthRequestMiddlewares.checkAuth, upstreamProxy("Booking Service", ServerConfig.BOOKING_SERVICE, "/bookingService"));
 
 app.use("/api", express.json(), express.urlencoded({ extended: true }), apiRoutes);
+
+app.use(ErrorMiddlewares.notFound);
+app.use(ErrorMiddlewares.handleError);
 
 app.listen(ServerConfig.PORT, () => {
     console.log(`Server is up and running on PORT ${ServerConfig.PORT}`);
