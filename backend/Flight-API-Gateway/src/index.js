@@ -99,6 +99,9 @@ app.patch("/flightsService/api/v1/flights/:id/seats", (req, res) => {
 });
 
 app.use("/flightsService", AuthRequestMiddlewares.checkFlightAccess, upstreamProxy("Flight Service", ServerConfig.FLIGHT_SERVICE, "/flightsService"));
+// Internal apis of a service are not for the outside
+app.use("/bookingService/api/v1/internal", ErrorMiddlewares.notFound);
+
 app.use("/bookingService", AuthRequestMiddlewares.checkAuth, upstreamProxy("Booking Service", ServerConfig.BOOKING_SERVICE, "/bookingService"));
 
 app.use("/api", express.json(), express.urlencoded({ extended: true }), apiRoutes);

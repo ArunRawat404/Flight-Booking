@@ -83,6 +83,7 @@ services:
       PORT: 3000
       # flight times and the date filter are in Indian time
       TZ: Asia/Kolkata
+      BOOKING_SERVICE: http://booking-service:4000
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
       DB_HOST: mysql
       DB_PORT: 3306

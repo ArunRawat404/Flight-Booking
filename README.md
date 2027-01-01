@@ -67,6 +67,8 @@ All requests go to the gateway at `http://localhost:5000`. Send the token from s
 | `GET /flightsService/api/v1/flights` | everyone | filters: `trips=DEL-BOM`, `price=3000-6000`, `travelers`, `tripDate=2027-01-20`, `sort=price_ASC` |
 | `GET /flightsService/api/v1/flights/:id`, `/airports`, `/cities`, `/airplanes` | everyone | |
 | `POST /flightsService/api/v1/flights`, `/airports`, `/cities`, `/airplanes` | admin, flight company | |
+| `PATCH /flightsService/api/v1/flights/:id` | admin, flight company | `price`, `boardingGate` |
+| `POST /flightsService/api/v1/flights/:id/cancel` | admin, flight company | cancels and refunds all its bookings |
 | `GET /bookingService/api/v1/bookings` | logged in user | own bookings only |
 | `POST /bookingService/api/v1/bookings` | logged in user | `flightId`, `noOfSeats` |
 | `POST /bookingService/api/v1/bookings/payments` | logged in user | `bookingId`, `totalCost`, and a new `x-idempotency-key` header for every payment |
@@ -80,6 +82,7 @@ Payment is a demo, no real money or card is used.
 - **Paying twice:** each payment has an idempotency key and each booking can have only one payment. Both are unique in the database, so it also holds when requests come at the same time.
 - **Unpaid bookings:** seats are held for 5 minutes, then a cron job cancels the booking and returns them.
 - **Who is the user:** the gateway checks the token and tells the services the user id. Services accept requests only with a shared internal key, and never take the user id from the request body.
+- **Cancelled flights:** new bookings are stopped first, then the old ones are cancelled and refunded. A booking which is being saved at that moment is waited for, so nobody is left with a seat on a cancelled flight.
 - **Emails:** they go through a queue, so booking works even when email is down. A failed email is tried 3 times and then kept in a separate queue.
 
 ## Tests

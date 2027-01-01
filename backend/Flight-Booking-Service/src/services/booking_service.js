@@ -35,6 +35,9 @@ async function safeRollback(transaction) {
 async function createBooking(data) {
     // check the flight first, no need to keep a database connection busy for that
     const flightData = await FlightClientService.getFlight(data.flightId);
+    if (flightData.status === "cancelled") {
+        throw new AppError("This flight is cancelled", StatusCodes.BAD_REQUEST);
+    }
     if (new Date(flightData.departureTime) <= new Date()) {
         throw new AppError("This flight has already left", StatusCodes.BAD_REQUEST);
     }
@@ -94,7 +97,7 @@ async function makePayment(data) {
             throw new AppError("This booking is already paid", StatusCodes.CONFLICT);
         }
         if (bookingDetails.status == CANCELLED) {
-            throw new AppError("The booking has expired", StatusCodes.BAD_REQUEST);
+            throw new AppError("This booking is cancelled", StatusCodes.BAD_REQUEST);
         }
         if (bookingDetails.totalCost != data.totalCost) {
             throw new AppError(
@@ -172,13 +175,6 @@ async function releaseSeats(booking) {
     }
 }
 
-// The booking row should be locked by the given transaction
-async function cancelAndReleaseSeats(booking, transaction) {
-    await bookingRepository.update(booking.id, { status: CANCELLED }, transaction);
-    // If this fails the caller rolls back and the booking stays as it was, so seats are never lost
-    await releaseSeats(booking);
-}
-
 async function cancelUnpaidBooking(bookingId) {
     const transaction = await db.sequelize.transaction();
     try {
@@ -189,7 +185,10 @@ async function cancelUnpaidBooking(bookingId) {
             return false;
         }
 
-        await cancelAndReleaseSeats(booking, transaction);
+        await bookingRepository.update(booking.id, { status: CANCELLED }, transaction);
+        // If this fails the booking stays unpaid and the next run tries again, so seats are never lost
+        await releaseSeats(booking);
+
         await transaction.commit();
         return true;
     } catch (error) {
@@ -210,6 +209,32 @@ async function checkFlightNotLeft(flightId) {
     }
 }
 
+// Returns null when the booking was already cancelled
+async function cancelAndRefund(bookingId, { returnSeats }) {
+    const transaction = await db.sequelize.transaction();
+    try {
+        const booking = await bookingRepository.get(bookingId, transaction);
+        if (booking.status == CANCELLED) {
+            await safeRollback(transaction);
+            return null;
+        }
+        const wasPaid = booking.status == BOOKED;
+        if (wasPaid) {
+            await paymentRepository.markRefunded(booking.id, transaction);
+        }
+
+        await bookingRepository.update(booking.id, { status: CANCELLED }, transaction);
+        // If this fails we roll back and the booking stays as it was, so seats are never lost
+        if (returnSeats) await releaseSeats(booking);
+
+        await transaction.commit();
+        return { booking, wasPaid };
+    } catch (error) {
+        await safeRollback(transaction);
+        throw error;
+    }
+}
+
 // Cancel by the user who booked it
 async function cancelBooking(data) {
     const { flightId, userId } = await bookingRepository.get(data.bookingId);
@@ -218,34 +243,47 @@ async function cancelBooking(data) {
     }
     await checkFlightNotLeft(flightId);
 
-    const transaction = await db.sequelize.transaction();
-    let wasPaid;
-    try {
-        const booking = await bookingRepository.get(data.bookingId, transaction);
-        if (booking.status == CANCELLED) {
-            throw new AppError("This booking is already cancelled", StatusCodes.CONFLICT);
-        }
-        wasPaid = booking.status == BOOKED;
-        if (wasPaid) {
-            await paymentRepository.markRefunded(booking.id, transaction);
-        }
+    const cancelled = await cancelAndRefund(data.bookingId, { returnSeats: true });
+    if (!cancelled) {
+        throw new AppError("This booking is already cancelled", StatusCodes.CONFLICT);
+    }
+    if (cancelled.wasPaid) {
+        await notifyUser(
+            cancelled.booking,
+            "Booking Cancelled",
+            `Your booking ${cancelled.booking.id} is cancelled. Rs ${cancelled.booking.totalCost} will be refunded.`
+        );
+    }
+    return bookingRepository.get(data.bookingId);
+}
 
-        await cancelAndReleaseSeats(booking, transaction);
+// The flight service calls this after it stops new bookings for the flight
+async function cancelBookingsOfFlight(flightId) {
+    const transaction = await db.sequelize.transaction();
+    let bookings;
+    try {
+        bookings = await bookingRepository.getActiveByFlight(flightId, transaction);
         await transaction.commit();
     } catch (error) {
         await safeRollback(transaction);
         throw error;
     }
 
-    const cancelledBooking = await bookingRepository.get(data.bookingId);
-    if (wasPaid) {
+    let cancelledCount = 0;
+    for (const { id } of bookings) {
+        // seats of a cancelled flight cannot be used by anyone, so no need to return them
+        const cancelled = await cancelAndRefund(id, { returnSeats: false });
+        if (!cancelled) continue;
+
+        cancelledCount++;
+        const refund = cancelled.wasPaid ? ` Rs ${cancelled.booking.totalCost} will be refunded.` : "";
         await notifyUser(
-            cancelledBooking,
-            "Booking Cancelled",
-            `Your booking ${cancelledBooking.id} is cancelled. Rs ${cancelledBooking.totalCost} will be refunded.`
+            cancelled.booking,
+            "Flight Cancelled",
+            `Sorry, your flight is cancelled by the airline, so booking ${id} is cancelled too.${refund}`
         );
     }
-    return cancelledBooking;
+    return cancelledCount;
 }
 
 async function cancelExpiredBookings() {
@@ -313,6 +351,7 @@ module.exports = {
     createBooking,
     makePayment,
     cancelBooking,
+    cancelBookingsOfFlight,
     cancelUnpaidBooking,
     cancelExpiredBookings,
     getBookingsByUser

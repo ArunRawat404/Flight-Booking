@@ -68,7 +68,34 @@ async function updateSeats(req, res) {
     }
 }
 
+async function updateFlight(req, res) {
+    try {
+        const flight = await FlightService.updateFlight(req.params.id, {
+            price: req.body.price,
+            boardingGate: req.body.boardingGate
+        });
+        return res.status(StatusCodes.OK)
+            .json(successResponse(flight, "Successfully updated the flight"));
+    } catch (error) {
+        return res.status(statusFor(error))
+            .json(errorResponse(error, "Something went wrong while updating the flight"));
+    }
+}
+
+async function cancelFlight(req, res) {
+    try {
+        const flight = await FlightService.cancelFlight(req.params.id);
+        return res.status(StatusCodes.OK)
+            .json(successResponse(flight, "Successfully cancelled the flight"));
+    } catch (error) {
+        return res.status(statusFor(error))
+            .json(errorResponse(error, "Something went wrong while cancelling the flight"));
+    }
+}
+
 module.exports = {
+    updateFlight,
+    cancelFlight,
     createFlight,
     getAllFlights,
     getFlight,

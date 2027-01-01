@@ -7,6 +7,11 @@ const { FlightRepository, AirplaneRepository } = require("../repositories");
 const AppError = require("../utils/errors/app_error");
 const toAppError = require("../utils/helpers/database_error");
 
+const BookingClientService = require("./booking_client_service");
+const { Enums } = require("../utils/common");
+
+const { SCHEDULED, CANCELLED } = Enums.FLIGHT_STATUS;
+
 const flightRepository = new FlightRepository();
 const airplaneRepository = new AirplaneRepository();
 
@@ -90,6 +95,11 @@ function buildFlightFilters(query) {
             .filter((pair) => pair !== null);
     }
 
+    // only the admin page asks for the cancelled ones also
+    if (String(safeQuery.includeCancelled) !== "true") {
+        customFilter.status = SCHEDULED;
+    }
+
     return { customFilter, sortFilter };
 }
 
@@ -141,6 +151,45 @@ async function getFlight(id) {
     }
 }
 
+async function getUpcomingFlight(id) {
+    const flight = await flightRepository.getFlightWithAssociations(id);
+    if (new Date(flight.departureTime) <= new Date()) {
+        throw new AppError("This flight has already left", StatusCodes.BAD_REQUEST);
+    }
+    return flight;
+}
+
+// People who already booked keep the price they paid. To change the time or route, cancel the flight and add a new one
+async function updateFlight(id, data) {
+    try {
+        const flight = await getUpcomingFlight(id);
+        if (flight.status == CANCELLED) {
+            throw new AppError("This flight is cancelled", StatusCodes.CONFLICT);
+        }
+        if (data.price !== undefined) flight.price = data.price;
+        if (data.boardingGate !== undefined) flight.boardingGate = data.boardingGate;
+        await flight.save();
+        return flight;
+    } catch (error) {
+        throw toAppError(error, "Cannot update the flight data");
+    }
+}
+
+async function cancelFlight(id) {
+    try {
+        const flight = await getUpcomingFlight(id);
+        // First stop new bookings, then cancel the old ones. Calling it again is fine,
+        // it finishes the bookings which could not be cancelled the first time
+        flight.status = CANCELLED;
+        await flight.save();
+
+        const cancelledBookings = await BookingClientService.cancelBookingsOfFlight(flight.id);
+        return { ...flight.toJSON(), cancelledBookings };
+    } catch (error) {
+        throw toAppError(error, "Cannot cancel the flight");
+    }
+}
+
 async function updateSeats(data) {
     try {
         // `await` inside the try block: without it a repository rejection
@@ -163,6 +212,8 @@ module.exports = {
     createFlight,
     getAllFlights,
     getFlight,
+    updateFlight,
+    cancelFlight,
     updateSeats,
     buildFlightFilters
 }

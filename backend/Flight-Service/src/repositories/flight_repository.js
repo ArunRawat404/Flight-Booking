@@ -8,6 +8,9 @@ const AppError = require("../utils/errors/app_error");
 
 const { Flight, Airplane, Airport, City } = require("../models");
 
+const { Enums } = require("../utils/common");
+const { CANCELLED } = Enums.FLIGHT_STATUS;
+
 function buildFlightAssociationIncludes() {
     return [
         {
@@ -113,6 +116,9 @@ class FlightRepository extends CrudRepository {
 
             const currentSeats = Number(flight.totalSeats);
 
+            if (shouldDecrement && flight.status == CANCELLED) {
+                throw new AppError("This flight is cancelled", StatusCodes.BAD_REQUEST);
+            }
             if (shouldDecrement && currentSeats - seatDelta < 0) {
                 throw new AppError("Not enough remaining seats", StatusCodes.BAD_REQUEST);
             }

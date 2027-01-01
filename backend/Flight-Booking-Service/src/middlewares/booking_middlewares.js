@@ -63,15 +63,15 @@ function validatePaymentRequest(req, res, next) {
     return next();
 }
 
-function validateBookingId(req, res, next) {
+function validateId(req, res, next) {
     if (!isPositiveInteger(req.params.id)) {
-        return reject(res, "Something went wrong while cancelling the booking", "Booking id must be a positive integer");
+        return reject(res, "Something went wrong", "The id in the url must be a positive integer");
     }
     return next();
 }
 
 module.exports = {
-    validateBookingId,
+    validateId,
     validateCreateBookingRequest,
     validatePaymentRequest
 }

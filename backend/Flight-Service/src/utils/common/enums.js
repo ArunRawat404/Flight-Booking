@@ -5,6 +5,12 @@ const SEAT_TYPE = {
     FIRST_CLASS: "first-class"
 }
 
+const FLIGHT_STATUS = {
+    SCHEDULED: "scheduled",
+    CANCELLED: "cancelled"
+}
+
 module.exports = {
-    SEAT_TYPE
+    SEAT_TYPE,
+    FLIGHT_STATUS
 }

@@ -20,6 +20,15 @@ router.get("/",
 router.get("/:id",
     FlightController.getFlight);
 
+// PATCH req on /api/v1/flights/:id
+router.patch("/:id",
+    FLightMiddlewares.validateUpdateRequest,
+    FlightController.updateFlight);
+
+// POST req on /api/v1/flights/:id/cancel
+router.post("/:id/cancel",
+    FlightController.cancelFlight);
+
 // PATCH req on /api/v1/flights/:id/seats    
 router.patch("/:id/seats",
     FLightMiddlewares.validateUpdateSeatsRequest,

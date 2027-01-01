@@ -162,6 +162,38 @@ async function createUser(role) {
     docker("exec", container("booking-service"), "node", "-e", "require('./src/services').BookingService.cancelExpiredBookings().then(() => process.exit())");
     check("cron job cancels unpaid bookings and returns the seats", await statusOf(expired) === "cancelled" && await seatsLeft(cheap) === 100, await seatsLeft(cheap));
 
+    console.log("\nChanging flights, airports and airplanes");
+    const findId = (table, where) => sql(`SELECT id FROM flight_service_db.${table} WHERE ${where}`);
+    const remove = (type, id) => request("DELETE", `${flights}/${type}/${id}`, { token: company.token });
+    res = await remove("airports", findId("Airports", `code = '${from}'`)); check("an airport with flights cannot be deleted", res.status === 409, res);
+    res = await remove("airplanes", airplane.id); check("an airplane with flights cannot be deleted", res.status === 409, res);
+    res = await remove("cities", city.id); check("a city with airports cannot be deleted", res.status === 409, res);
+    const spare = (await add("cities", { name: `Spare ${unique()}` })).data;
+    res = await remove("cities", spare.id); check("an unused city can be deleted", res.status === 200, res);
+
+    const flight = await addFlight();
+    const edit = (body, token = company.token) => request("PATCH", `${flights}/flights/${flight.id}`, { token, body });
+    const cancelFlight = (id, token = company.token) => request("POST", `${flights}/flights/${id}/cancel`, { token });
+    const paidTrip = (await book(flight, 2)).data; await pay(paidTrip);
+    res = await edit({ price: 1 }, user.token); check("a customer cannot change the price", res.status === 403, res);
+    res = await edit({ price: 5500, boardingGate: "C7" }); check("flight company can change price and gate", res.status === 200 && res.data.price === 5500 && res.data.boardingGate === "C7", res);
+    check("new bookings use the new price, old ones keep theirs", (await book(flight, 1, stranger)).data.totalCost === 5500 && paidTrip.totalCost === 8000);
+    res = await cancelFlight(flight.id, user.token); check("a customer cannot cancel a flight", res.status === 403, res);
+    res = await request("POST", `/bookingService/api/v1/internal/flights/${flight.id}/cancel-bookings`, { token: user.token }); check("internal apis are closed from outside", res.status === 404, res);
+    res = await cancelFlight(flight.id); check("cancelling the flight cancels both bookings", res.status === 200 && res.data.cancelledBookings === 2 && await statusOf(paidTrip) === "cancelled", res);
+    check("the paid one is refunded", sql(`SELECT status FROM flight_booking_db.Payments WHERE bookingId = ${paidTrip.id}`) === "refunded");
+    check("both customers get an email", await waitFor(() => emailsTo(user, "Flight Cancelled") === 1 && emailsTo(stranger, "Flight Cancelled") === 1));
+    check("it is not in the search anymore", !(await search()).some((f) => f.id === flight.id) && (await search("&includeCancelled=true")).some((f) => f.id === flight.id));
+    res = await book(flight); check("it cannot be booked anymore", res.status === 400, res);
+    const active = (id) => Number(sql(`SELECT COUNT(*) FROM flight_booking_db.Bookings WHERE flightId = ${id} AND status <> 'cancelled'`));
+    for (let round = 1; round <= 3; round++) {
+        const busy = await addFlight();
+        const booking = Promise.all(Array.from({ length: 15 }, () => book(busy)));
+        await sleep(round * 25); await cancelFlight(busy.id);
+        const booked = (await booking).filter((r) => r.status === 201).length;
+        check(`15 people book while the flight gets cancelled, no booking stays active (round ${round}, ${booked} were booked)`, active(busy.id) === 0, active(busy.id));
+    }
+
     console.log("\nMany people at once");
     for (let round = 1; round <= 3; round++) {
         const last = await addFlight({ totalSeats: 1 });

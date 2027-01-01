@@ -4,7 +4,8 @@ dotenv.config();
 
 // The service cannot work without these, so stop at startup instead of failing later
 const REQUIRED = [
-    "INTERNAL_API_KEY"
+    "INTERNAL_API_KEY",
+    "BOOKING_SERVICE"
 ];
 
 function validateEnv() {

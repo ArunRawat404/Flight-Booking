@@ -2,6 +2,9 @@
 const {
   Model
 } = require('sequelize');
+const { Enums } = require("../utils/common");
+const { SCHEDULED, CANCELLED } = Enums.FLIGHT_STATUS;
+
 module.exports = (sequelize, DataTypes) => {
   class Flight extends Model {
     static associate(models) {
@@ -55,6 +58,12 @@ module.exports = (sequelize, DataTypes) => {
     // total remaining seats
     totalSeats: {
       type: DataTypes.INTEGER,
+      allowNull: false
+    },
+    status: {
+      type: DataTypes.ENUM,
+      values: [SCHEDULED, CANCELLED],
+      defaultValue: SCHEDULED,
       allowNull: false
     }
   }, {

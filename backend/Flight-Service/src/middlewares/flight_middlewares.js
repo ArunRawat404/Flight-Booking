@@ -73,6 +73,22 @@ function validateCreateRequest(req, res, next) {
     next();
 };
 
+function validateUpdateRequest(req, res, next) {
+    const { price, boardingGate } = req.body || {};
+    const message = "Something went wrong while updating flight";
+
+    if (price === undefined && boardingGate === undefined) {
+        return rejectRequest(res, message, "Send a new price or boarding gate");
+    }
+    if (price !== undefined && !isPositiveInteger(price)) {
+        return rejectRequest(res, message, "Price should be a whole number greater than 0");
+    }
+    if (boardingGate !== undefined && (typeof boardingGate !== "string" || boardingGate.length > 10)) {
+        return rejectRequest(res, message, "Boarding gate should be a text of up to 10 characters");
+    }
+    next();
+}
+
 function validateUpdateSeatsRequest(req, res, next) {
     if (!req.body?.seats) {
         return rejectRequest(
@@ -86,5 +102,6 @@ function validateUpdateSeatsRequest(req, res, next) {
 
 module.exports = {
     validateCreateRequest,
+    validateUpdateRequest,
     validateUpdateSeatsRequest
 }

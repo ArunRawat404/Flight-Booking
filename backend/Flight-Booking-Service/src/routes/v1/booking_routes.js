@@ -22,7 +22,7 @@ router.post("/payments",
 
 // POST /api/v1/bookings/:id/cancel
 router.post("/:id/cancel",
-    BookingMiddlewares.validateBookingId,
+    BookingMiddlewares.validateId,
     BookingController.cancelBooking);
 
 module.exports = router;

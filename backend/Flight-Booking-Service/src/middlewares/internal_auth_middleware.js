@@ -38,7 +38,19 @@ function setUser(req, res, next) {
     return next();
 }
 
+// The gateway adds the internal token to user requests also, but always together with the user id
+function refuseUsers(req, res, next) {
+    if (req.headers["x-user-id"]) {
+        return res.status(StatusCodes.FORBIDDEN)
+            .json(errorResponse(
+                new AppError("This api is only for internal use", StatusCodes.FORBIDDEN)
+            ));
+    }
+    return next();
+}
+
 module.exports = {
+    refuseUsers,
     checkInternalToken,
     setUser
 }

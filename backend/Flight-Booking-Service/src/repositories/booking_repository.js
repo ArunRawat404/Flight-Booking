@@ -6,7 +6,7 @@ const AppError = require("../utils/errors/app_error");
 const { Booking } = require("../models");
 
 const { Enums } = require("../utils/common");
-const { INITIATED, PENDING } = Enums.BOOKING_STATUS;
+const { INITIATED, PENDING, CANCELLED } = Enums.BOOKING_STATUS;
 
 class BookingRepository extends CrudRepository {
     constructor() {
@@ -53,6 +53,20 @@ class BookingRepository extends CrudRepository {
             },
             order: [["createdAt", "DESC"]],
             limit: limit
+        });
+        return response;
+    }
+
+    async getActiveByFlight(flightId, transaction) {
+        // The lock makes this wait for a booking which is being saved right now, otherwise we would miss it
+        const response = await Booking.findAll({
+            attributes: ["id"],
+            where: {
+                flightId: flightId,
+                status: { [Op.ne]: CANCELLED }
+            },
+            transaction: transaction,
+            lock: true
         });
         return response;
     }

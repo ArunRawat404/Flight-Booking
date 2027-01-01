@@ -14,6 +14,8 @@ module.exports = {
     // shared with gateway and booking service
     INTERNAL_API_KEY: process.env.INTERNAL_API_KEY,
 
+    BOOKING_SERVICE: process.env.BOOKING_SERVICE,
+
     DB_HOST: process.env.DB_HOST || "localhost",
     DB_PORT: process.env.DB_PORT || "3306",
     DB_NAME: process.env.DB_NAME || "flight_service_db",

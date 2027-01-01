@@ -36,6 +36,13 @@ describe("internal token", () => {
     });
 });
 
+describe("refuseUsers", () => {
+    it("lets our services in but not a request of a user", () => {
+        expect(run({ headers: {} }, InternalAuthMiddleware.refuseUsers).called).toBe(true);
+        expect(run({ headers: { "x-user-id": "7" } }, InternalAuthMiddleware.refuseUsers).status).toBe(403);
+    });
+});
+
 describe("setUser", () => {
     it("takes the user from the gateway header", () => {
         const req = { headers: { "x-user-id": "7" } };

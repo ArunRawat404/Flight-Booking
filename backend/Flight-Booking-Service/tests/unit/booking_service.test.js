@@ -450,6 +450,31 @@ describe("cancelBooking by the user", () => {
     });
 });
 
+describe("cancelBookingsOfFlight", () => {
+    it("cancels all, refunds only the paid ones and tells everyone", async () => {
+        const rows = {
+            1: bookingRow({ id: 1, status: "booked" }),
+            2: bookingRow({ id: 2, status: "initiated" }),
+            3: bookingRow({ id: 3, status: "cancelled" })   // the user cancelled it a moment ago
+        };
+        const refunds = [], emails = [];
+        patch(db.sequelize, "transaction", async () => fakeTransaction());
+        patch(BookingRepository.prototype, "getActiveByFlight", async () => [{ id: 1 }, { id: 2 }, { id: 3 }]);
+        patch(BookingRepository.prototype, "get", async (id) => rows[id]);
+        patch(BookingRepository.prototype, "update", async () => [1]);
+        patch(PaymentRepository.prototype, "markRefunded", async (id) => { refunds.push(id); });
+        patch(UserLookupService, "getUserEmail", async () => "user@example.com");
+        patch(Queue, "sendData", async (email) => { emails.push(email.text); });
+
+        await expect(BookingService.cancelBookingsOfFlight(3)).resolves.toBe(2);
+
+        expect(refunds).toEqual([1]);
+        expect(emails).toHaveLength(2);
+        expect(emails[0]).toContain("refunded");
+        expect(emails[1]).not.toContain("refunded");
+    });
+});
+
 describe("cancelUnpaidBooking", () => {
     function setup(row) {
         const transaction = fakeTransaction();
