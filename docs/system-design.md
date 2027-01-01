@@ -60,7 +60,7 @@ By incorporating these non-functional requirements, the airline management syste
 
 </br>
 
-<img src="./Airline_management_system_high_level_design.png"  width="1200" height="550">
+<img src="./high-level-design.png"  width="1200" height="550">
 
 </br>
 

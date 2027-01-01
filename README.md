@@ -1,48 +1,99 @@
-# Airline Booking System
+# Flight Booking
 
-This project is a microservice-based backend system built with Node.js, Express, MySQL (using Sequelize ORM), and RabbitMQ. It facilitates the booking of flights through a RESTful API and utilizes a messaging queue system for efficient communication between microservices.
+Full stack flight booking app. The backend is made of small Node.js services behind one API gateway, and the frontend is in React.
 
-## Features
+Search flights, book seats, pay, get an email, see your trips and cancel them. Admin and flight company users can add flights, airports, cities and airplanes.
 
-- **Microservice Architecture**: The system is designed using microservices like API, Booking, and Notification Services, enhancing scalability and modularity.
-- **RESTful APIs**: Provides endpoints for seamless communication between clients and the backend system.
-- **CRUD Operations**: Supports Create, Read, Update, and Delete operations for managing flight bookings and related data.
-- **Authentication & Authorization**: Implements secure access control mechanisms for authenticated and authorized users.
-- **Cron Jobs**: Includes scheduled tasks for automated processes within the system.
+## How it works
 
-## Technologies Used
+```
+React frontend
+      |
+  API Gateway ------> Flight Service ------> MySQL
+  (login, roles,           ^
+   rate limit)             | take / return seats
+      |                    |
+      +-------------> Booking Service -----> MySQL
+                           |
+                        RabbitMQ ----------> Notification Service ----> Gmail
+```
 
-- **Node.js**: Backend server environment for JavaScript runtime.
-- **Express.js**: Web application framework for Node.js used to create APIs.
-- **MySQL with Sequelize**: Database management system and ORM for interacting with the database.
-- **RabbitMQ**: Messaging queue system using Publisher-Subscriber model for efficient communication.
-- **Other Libraries**: Any additional libraries or dependencies used in the project.
+| Folder | What it does |
+|---|---|
+| `frontend` | React, TypeScript, Tailwind CSS, Vite |
+| `backend/Flight-API-Gateway` | Sign up, sign in, roles, CORS, rate limit, and forwards requests to the services |
+| `backend/Flight-Service` | Flights, airports, cities, airplanes, seats and search |
+| `backend/Flight-Booking-Service` | Bookings, payments, cancellation, and a cron job for unpaid bookings |
+| `backend/Flight-Notification-Service` | Sends emails from the RabbitMQ queue |
+| `tests/e2e` | Tests the whole backend together |
+| `docs` | System design and diagram |
 
-## Getting Started
+Every service has the same structure: `routes` → `middlewares` → `controllers` → `services` → `repositories` → `models`.
 
-As this project consists of multiple microservices, each service has its own repository and setup instructions. Below are the steps to set up and run each microservice:
+## Run it
 
-1. **[API Search Service](https://github.com/ArunRawat404/Flight-Service)**:
+You need Docker, and Node.js 20 or newer for the frontend.
 
-   - Clone the API Search Service repository.
-   - Follow the README instructions in the API Search Service repository for setup and deployment.
+```bash
+cp .env.example .env        # change the passwords and keys inside
+docker compose up -d --build
+```
 
-2. **[API Gateway](https://github.com/ArunRawat404/Flight-API-Gateway)**:
+```bash
+cd frontend
+cp .env.example .env
+npm install
+npm run dev
+```
 
-   - Clone the API Gateway repository.
-   - Follow the README instructions in the API Gateway repository for setup and deployment.
+Open http://localhost:5173. Sample cities, airports and flights are added on the first start.
 
-3. **[Booking Service](https://github.com/ArunRawat404/Flight-Booking-Service)**:
+To make a user admin, run this after signing up:
 
-   - Clone the Booking Service repository.
-   - Follow the README instructions in the Booking Service repository for setup and deployment.
+```bash
+docker compose exec mysql sh -c 'mysql -u root -p"$MYSQL_ROOT_PASSWORD" flight_gateway_db -e "INSERT INTO User_Roles (UserId, RoleId, createdAt, updatedAt) SELECT u.id, r.id, NOW(), NOW() FROM Users u, Roles r WHERE u.email = \"you@example.com\" AND r.name = \"admin\""'
+```
 
-4. **[Notification Service](https://github.com/ArunRawat404/Flight-Notification-Service)**:
-   - Clone the Notification Service repository.
-   - Follow the README instructions in the Notification Service repository for setup and deployment.
+Emails need a Gmail app password in `.env`. Without it everything else still works, and the emails end up in the `notification-queue.failed` queue.
 
-> Note: Each microservice might have its own specific setup requirements and configuration instructions. Please refer to the README files in their respective repositories for detailed information.
+## API
 
-## High Level System Design
+All requests go to the gateway at `http://localhost:5000`. Send the token from sign in as `x-access-token`.
 
-![High Level System Design](Airline_management_system_high_level_design.png)
+| Method and path | Who | |
+|---|---|---|
+| `POST /api/v1/user/signup`, `/signin` | everyone | `email`, `password` |
+| `POST /api/v1/user/role` | admin | `id`, `role` |
+| `GET /flightsService/api/v1/flights` | everyone | filters: `trips=DEL-BOM`, `price=3000-6000`, `travelers`, `tripDate=2027-01-20`, `sort=price_ASC` |
+| `GET /flightsService/api/v1/flights/:id`, `/airports`, `/cities`, `/airplanes` | everyone | |
+| `POST /flightsService/api/v1/flights`, `/airports`, `/cities`, `/airplanes` | admin, flight company | |
+| `GET /bookingService/api/v1/bookings` | logged in user | own bookings only |
+| `POST /bookingService/api/v1/bookings` | logged in user | `flightId`, `noOfSeats` |
+| `POST /bookingService/api/v1/bookings/payments` | logged in user | `bookingId`, `totalCost`, and a new `x-idempotency-key` header for every payment |
+| `POST /bookingService/api/v1/bookings/:id/cancel` | logged in user | |
+
+Payment is a demo, no real money or card is used.
+
+## Some decisions
+
+- **Two people want the last seat:** the flight row is locked while seats change, so only one of them gets it.
+- **Paying twice:** each payment has an idempotency key and each booking can have only one payment. Both are unique in the database, so it also holds when requests come at the same time.
+- **Unpaid bookings:** seats are held for 5 minutes, then a cron job cancels the booking and returns them.
+- **Who is the user:** the gateway checks the token and tells the services the user id. Services accept requests only with a shared internal key, and never take the user id from the request body.
+- **Emails:** they go through a queue, so booking works even when email is down. A failed email is tried 3 times and then kept in a separate queue.
+
+## Tests
+
+```bash
+npm install && npm test     # inside a service or the frontend
+```
+
+Two Flight Service test files need its database. Start docker compose, copy `.env.example` to `.env` in that service with the same database password, and create the test tables once with `NODE_ENV=test npx sequelize-cli db:migrate`.
+
+End to end, with its own empty database and no real emails:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.test.yml up -d --build --wait
+node tests/e2e/run.js
+docker compose -f docker-compose.yml -f docker-compose.test.yml down -v
+```
