@@ -1,188 +1,129 @@
 import { useEffect, useState } from 'react';
-import { Ticket, Plane, ArrowRight, Clock, Tag, Users, AlertCircle } from 'lucide-react';
-import { useNavigate } from '@/lib/router';
+import { useNavigate, signInPath } from '@/lib/router';
 import { api } from '@/lib/api';
-import { markStepDone } from '@/lib/demoSteps';
-import type { Booking } from '@/types';
 import { useAuth } from '@/lib/auth';
-import { formatTime, formatDuration, durationMinutes, formatCurrency, formatDateLong, bookingStatusColor } from '@/lib/format';
-import { ErrorBanner, EmptyState } from '@/components/Feedback';
+import { markStepDone } from '@/lib/demoSteps';
+import { formatCurrency, formatDateLong } from '@/lib/format';
+import { href } from '@/lib/links';
+import type { Booking } from '@/types';
+import { bookingRef } from '@/components/BoardingPass';
+import { EmptyState, ErrorBanner } from '@/components/Feedback';
+import { FlightCardSkeleton } from '@/components/FlightCard';
+import { Route } from '@/components/Route';
 
-function hasLeft(booking: Booking): boolean {
-  return Boolean(booking.flight) && new Date(booking.flight!.departureTime) <= new Date();
+const hasLeft = (booking: Booking) => Boolean(booking.flight) && new Date(booking.flight!.departureTime) <= new Date();
+
+/** "in 3 days", "in 5 hours" */
+function leavesIn(iso: string): string {
+  const hours = Math.round((new Date(iso).getTime() - Date.now()) / 3600000);
+  if (hours < 1) return 'in less than an hour';
+  if (hours < 24) return `in ${hours} ${hours === 1 ? 'hour' : 'hours'}`;
+  const days = Math.round(hours / 24);
+  return `in ${days} ${days === 1 ? 'day' : 'days'}`;
 }
 
 export function BookingsPage() {
   const { user } = useAuth();
   const nav = useNavigate();
-  const [bookings, setBookings] = useState<Booking[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [bookings, setBookings] = useState<Booking[] | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!user) {
-      nav('/signin');
-      return;
-    }
+    if (!user) return nav(signInPath());
+    let current = true;
     api.getBookings().then((res) => {
-      setLoading(false);
-      if (res.success) {
-        setError('');
-        setBookings(res.data);
-      } else {
-        setBookings([]);
-        setError(res.message);
-      }
+      if (!current) return;
+      if (res.success) setBookings(res.data);
+      else { setBookings([]); setError(res.message); }
     });
+    return () => { current = false; };
   }, [user, nav]);
-
-  if (!user) return null;
 
   const cancel = async (id: number): Promise<string | null> => {
     const res = await api.cancelBooking(id);
     if (!res.success) return res.message;
     markStepDone('cancel');
-    setBookings((all) => all.map((b) => (b.id === id ? { ...b, status: res.data.status, payment: b.payment && { status: 'refunded' } } : b)));
+    setBookings((all) => (all ?? []).map((b) => (b.id === id ? { ...b, status: res.data.status, payment: b.payment && { status: 'refunded' } } : b)));
     return null;
   };
 
-  const active = bookings.filter((b) => b.status !== 'cancelled' && !hasLeft(b));
-  const past = bookings.filter((b) => b.status === 'cancelled' || hasLeft(b));
+  if (!user) return null;
+  const active = (bookings ?? []).filter((b) => b.status !== 'cancelled' && !hasLeft(b))
+    .sort((a, b) => (a.flight?.departureTime ?? '').localeCompare(b.flight?.departureTime ?? ''));
+  const past = (bookings ?? []).filter((b) => b.status === 'cancelled' || hasLeft(b));
 
   return (
-    <div className="min-h-screen bg-sky-50 pt-20">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <h1 className="font-display font-bold text-2xl text-ink-900 mb-1">My Trips</h1>
-        <p className="text-sm text-ink-500 mb-6">Manage and review all your flight bookings.</p>
-
-        {error && <div className="mb-5"><ErrorBanner message={error} /></div>}
-
-        {loading ? (
-          <div className="space-y-4">
-            {Array.from({ length: 2 }).map((_, i) => (
-              <div key={i} className="card p-6 animate-pulse">
-                <div className="skeleton h-6 w-32 mb-4" />
-                <div className="skeleton h-20 w-full" />
-              </div>
-            ))}
-          </div>
-        ) : error ? (
-          <EmptyState
-            icon={<AlertCircle className="w-7 h-7" />}
-            title="Couldn't load your trips"
-            description={error}
-            action={<button onClick={() => nav('/search')} className="btn-primary">Search flights</button>}
-          />
-        ) : bookings.length === 0 ? (
-          <EmptyState
-            icon={<Ticket className="w-7 h-7" />}
-            title="No trips yet"
-            description="When you book a flight, it'll show up here so you can review and manage it."
-            action={<button onClick={() => nav('/search')} className="btn-primary">Search flights</button>}
-          />
-        ) : (
-          <div className="space-y-8">
-            {active.length > 0 && (
-              <section>
-                <h2 className="font-display font-semibold text-lg text-ink-800 mb-3">Upcoming</h2>
-                <div className="space-y-4">
-                  {active.map((b) => <BookingCard key={b.id} booking={b} onView={() => nav(`/booking/${b.id}`)} onCancel={() => cancel(b.id)} />)}
-                </div>
-              </section>
-            )}
-            {past.length > 0 && (
-              <section>
-                <h2 className="font-display font-semibold text-lg text-ink-800 mb-3">Past</h2>
-                <div className="space-y-4">
-                  {past.map((b) => <BookingCard key={b.id} booking={b} onView={() => nav(`/booking/${b.id}`)} />)}
-                </div>
-              </section>
-            )}
-          </div>
+    <div className="min-h-screen bg-ink-50 pb-20 pt-[68px]">
+      <div className="bg-marigold-400">
+        <div className="page py-10"><h1 className="text-5xl font-bold leading-none sm:text-6xl">My trips</h1></div>
+      </div>
+      <div className="page pt-8">
+        {error && <ErrorBanner message={error} />}
+        {bookings === null && <div className="grid gap-4"><FlightCardSkeleton /><FlightCardSkeleton /></div>}
+        {bookings?.length === 0 && !error && (
+          <EmptyState title="No trips yet" description="When you book a flight, its boarding pass is here." action={<a href={href('/search')} className="btn-primary">Search flights</a>} />
+        )}
+        {active.length > 0 && (
+          <section aria-labelledby="upcoming">
+            <h2 id="upcoming" className="mb-4 text-3xl font-bold">Upcoming</h2>
+            <div className="grid gap-4">{active.map((b) => <TripCard key={b.id} booking={b} onCancel={() => cancel(b.id)} />)}</div>
+          </section>
+        )}
+        {past.length > 0 && (
+          <section aria-labelledby="past" className="mt-12">
+            <h2 id="past" className="mb-4 text-3xl font-bold">Past</h2>
+            <div className="grid gap-4">{past.map((b) => <TripCard key={b.id} booking={b} />)}</div>
+          </section>
         )}
       </div>
     </div>
   );
 }
 
-interface BookingCardProps {
+const STATUS: Record<Booking['status'], { label: string; style: string }> = {
+  booked: { label: 'Confirmed', style: 'bg-success-100 text-success-700' },
+  initiated: { label: 'Waiting for payment', style: 'bg-marigold-200 text-ink-950' },
+  pending: { label: 'Pending', style: 'bg-marigold-200 text-ink-950' },
+  cancelled: { label: 'Cancelled', style: 'bg-danger-100 text-danger-700' },
+};
+
+function TripCard({ booking, onCancel }: {
   booking: Booking;
-  onView: () => void;
   /** Resolves with the error message, or null when it worked. Not given when it cannot be cancelled. */
   onCancel?: () => Promise<string | null>;
-}
-
-function BookingCard({ booking, onView, onCancel }: BookingCardProps) {
-  const flight = booking.flight;
-  const status = bookingStatusColor(booking.status);
+}) {
+  const { flight } = booking;
+  const status = STATUS[booking.status];
   const refunded = booking.payment?.status === 'refunded';
-  const dur = flight ? durationMinutes(flight.departureTime, flight.arrivalTime) : 0;
+  const waiting = booking.status === 'initiated';
 
   return (
-    <div className="card p-5 hover:shadow-md transition-shadow animate-fade-up">
-      <div className="flex items-center justify-between mb-4">
-        <span className={`badge ${status.bg} ${status.text}`}>{status.label}</span>
-        <p className="text-xs text-ink-400">Booking #{booking.id}</p>
-      </div>
-
-      {flight ? (
-        <>
-          <div className="flex items-center gap-3 mb-4">
-            <div className="grid place-items-center w-10 h-10 rounded-xl bg-sky-50 text-sky-600">
-              <Plane className="w-5 h-5 -rotate-45" />
-            </div>
-            <div className="flex-1">
-              <p className="font-semibold text-ink-900">{flight.flightNumber}</p>
-              <p className="text-xs text-ink-400">{formatDateLong(flight.departureTime)}</p>
-            </div>
-            <div className="text-right">
-              <p className={`font-display font-bold text-lg ${refunded ? 'text-ink-400 line-through' : 'text-sky-600'}`}>{formatCurrency(booking.totalCost)}</p>
-              {refunded && <p className="text-xs font-semibold text-success-600">Refunded</p>}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 py-4 border-y border-ink-100">
-            <div>
-              <p className="text-xl font-display font-bold text-ink-900">{formatTime(flight.departureTime)}</p>
-              <p className="text-sm font-semibold text-ink-600">{flight.departureAirportId}</p>
-              <p className="text-xs text-ink-400">{flight.departureAirport?.city?.name}</p>
-            </div>
-            <div className="flex flex-col items-center">
-              <p className="text-xs text-ink-400 mb-1">{formatDuration(dur)}</p>
-              <Plane className="w-4 h-4 text-sky-500 -rotate-45" />
-            </div>
-            <div className="text-right">
-              <p className="text-xl font-display font-bold text-ink-900">{formatTime(flight.arrivalTime)}</p>
-              <p className="text-sm font-semibold text-ink-600">{flight.arrivalAirportId}</p>
-              <p className="text-xs text-ink-400">{flight.arrivalAirport?.city?.name}</p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 mt-4 text-xs text-ink-500">
-            <span className="flex items-center gap-1.5"><Users className="w-3.5 h-3.5" /> {booking.noOfSeats} {booking.noOfSeats === 1 ? 'seat' : 'seats'}</span>
-            <span className="flex items-center gap-1.5"><Tag className="w-3.5 h-3.5" /> Gate {flight.boardingGate || '—'}</span>
-            {flight.status === 'cancelled' && (
-              <span className="text-danger-600 font-medium">This flight was cancelled by the airline</span>
-            )}
-            {booking.status === 'initiated' && (
-              <span className="flex items-center gap-1.5 text-gold-700 font-medium"><Clock className="w-3.5 h-3.5" /> Complete payment to confirm</span>
-            )}
-          </div>
-
-          <div className="mt-5 flex flex-wrap items-center justify-end gap-3">
-            {onCancel && <CancelButton paid={booking.status === 'booked'} onCancel={onCancel} />}
-            <button onClick={onView} className="btn-outline text-sm">
-              {booking.status === 'initiated' ? 'Complete payment' : 'View details'} <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
-        </>
-      ) : (
-        <div className="py-4 text-center text-ink-400 text-sm">
-          <p>Flight #{booking.flightId}</p>
-          <button onClick={onView} className="btn-outline text-sm mt-3">View details</button>
+    <article className={`ticket ${onCancel ? '[--stub:150px]' : '[--stub:92px]'} md:[--stub:240px] ${booking.status === 'cancelled' ? '[--stub-bg:theme(colors.ink.100)]' : ''}`}>
+      <div className="flex-1 p-5 sm:px-7 sm:py-6">
+        <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-base text-ink-600">
+          <span className={`badge ${status.style}`}>{status.label}</span>
+          {flight && <span className="font-semibold text-ink-900">{flight.flightNumber}</span>}
+          {flight && <span>{formatDateLong(flight.departureTime)}{onCancel && `, ${leavesIn(flight.departureTime)}`}</span>}
         </div>
-      )}
-    </div>
+        {flight ? <Route flight={flight} /> : <p className="text-ink-600">Flight #{booking.flightId}</p>}
+        {flight?.status === 'cancelled' && <p className="mt-4 font-medium text-danger-600">This flight was cancelled by the airline</p>}
+      </div>
+      <div className="ticket-stub flex flex-col justify-center gap-3 md:px-6">
+        <div className="flex items-end justify-between gap-3 md:block">
+          <div>
+            <p className={`font-display text-[34px] font-bold leading-none tabular-nums ${refunded ? 'text-ink-500 line-through decoration-2' : ''}`}>{formatCurrency(booking.totalCost)}</p>
+            {refunded && <p className="font-semibold text-success-700">Refunded</p>}
+          </div>
+          <p className="text-sm text-ink-600">{booking.noOfSeats} {booking.noOfSeats === 1 ? 'seat' : 'seats'}, {bookingRef(booking.id)}</p>
+        </div>
+        {onCancel && (
+          <div className="flex items-center justify-between gap-3 md:flex-col md:items-stretch md:gap-1">
+            <a href={href(`/booking/${booking.id}`)} className={waiting ? 'btn-primary' : 'btn-dark'}>{waiting ? 'Pay now' : 'Boarding pass'}</a>
+            <CancelButton paid={booking.status === 'booked'} onCancel={onCancel} />
+          </div>
+        )}
+      </div>
+    </article>
   );
 }
 
@@ -202,26 +143,22 @@ function CancelButton({ paid, onCancel }: { paid: boolean; onCancel: () => Promi
     }
   };
 
+  const button = 'min-h-[40px] px-1 text-base font-semibold underline-offset-4 hover:underline disabled:opacity-60';
   if (!confirming) {
     return (
-      <>
-        {error && <p className="text-xs text-danger-600">{error}</p>}
-        <button onClick={() => { setError(''); setConfirming(true); }} className="text-sm font-medium text-danger-600 hover:underline">
-          Cancel booking
-        </button>
-      </>
+      <div className="text-center">
+        <button onClick={() => { setError(''); setConfirming(true); }} className={`${button} text-danger-600`}>Cancel booking</button>
+        {error && <p role="alert" className="text-sm text-danger-600">{error}</p>}
+      </div>
     );
   }
-
   return (
-    <div className="flex items-center gap-3 text-sm">
-      <span className="text-ink-600">{paid ? 'Cancel and get a refund?' : 'Cancel this booking?'}</span>
-      <button onClick={confirm} disabled={cancelling} className="font-semibold text-danger-600 hover:underline disabled:opacity-60">
-        {cancelling ? 'Cancelling…' : 'Yes, cancel'}
-      </button>
-      <button onClick={() => setConfirming(false)} disabled={cancelling} className="font-medium text-ink-500 hover:underline">
-        Keep it
-      </button>
+    <div className="text-center">
+      <p className="text-sm text-ink-700">{paid ? 'Cancel and get a refund?' : 'Cancel this booking?'}</p>
+      <div className="flex justify-center gap-4">
+        <button onClick={confirm} disabled={cancelling} className={`${button} text-danger-600`}>{cancelling ? 'Cancelling' : 'Yes, cancel'}</button>
+        <button onClick={() => setConfirming(false)} disabled={cancelling} className={button}>Keep it</button>
+      </div>
     </div>
   );
 }

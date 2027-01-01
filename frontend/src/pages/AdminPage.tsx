@@ -5,7 +5,7 @@ import type { Flight, Airplane, Airport, City } from '@/types';
 import { useAuth } from '@/lib/auth';
 import { markStepDone } from '@/lib/demoSteps';
 import { ErrorBanner } from '@/components/Feedback';
-import { formatCurrency, formatTime, formatDate } from '@/lib/format';
+import { formatCurrency, formatClock, formatDate } from '@/lib/format';
 
 type Tab = 'flights' | 'airplanes' | 'airports' | 'cities' | 'roles';
 
@@ -15,13 +15,13 @@ export function AdminPage() {
 
   if (!user || (!hasRole('admin') && !hasRole('flight_company'))) {
     return (
-      <div className="min-h-screen bg-sky-50 pt-20 grid place-items-center px-4">
-        <div className="card p-8 text-center max-w-sm">
-          <div className="grid place-items-center w-14 h-14 rounded-2xl bg-danger-50 text-danger-600 mx-auto mb-4">
+      <div className="min-h-screen bg-lagoon-50 pt-20 grid place-items-center px-4">
+        <div className="panel p-8 text-center max-w-sm">
+          <div className="grid place-items-center w-14 h-14 rounded-xl bg-danger-50 text-danger-600 mx-auto mb-4">
             <AlertCircle className="w-7 h-7" />
           </div>
           <h1 className="font-display font-bold text-lg text-ink-900">Admin access required</h1>
-          <p className="text-sm text-ink-500 mt-2">You need an admin or flight company role to view this area.</p>
+          <p className="text-sm text-ink-600 mt-2">You need an admin or flight company role to view this area.</p>
         </div>
       </div>
     );
@@ -36,25 +36,28 @@ export function AdminPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-sky-50 pt-20">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <h1 className="font-display font-bold text-2xl text-ink-900 mb-1">Admin Console</h1>
-        <p className="text-sm text-ink-500 mb-6">Manage flights, aircraft, airports, cities, and user roles.</p>
-
-        <div className="flex gap-1 overflow-x-auto no-scrollbar mb-6 bg-white rounded-xl border border-ink-100 p-1 w-fit max-w-full">
-          {tabs.map((t) => (
-            <button
-              key={t.key}
-              onClick={() => setTab(t.key)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition ${tab === t.key ? 'bg-sky-600 text-white shadow-sm' : 'text-ink-600 hover:bg-sky-50'}`}
-            >
-              {t.icon}{t.label}
-            </button>
-          ))}
+    <div className="min-h-screen bg-ink-50 pb-20 pt-[68px]">
+      <div className="bg-lagoon-600 text-white">
+        <div className="page pt-10">
+          <h1 className="text-5xl font-bold leading-none sm:text-6xl">Admin</h1>
+          <div role="tablist" aria-label="What to manage" className="no-scrollbar mt-7 flex gap-1 overflow-x-auto">
+            {tabs.map((t) => (
+              <button
+                key={t.key}
+                role="tab"
+                aria-selected={tab === t.key}
+                onClick={() => setTab(t.key)}
+                className={`flex min-h-[48px] items-center gap-2 whitespace-nowrap rounded-t-lg px-5 font-semibold transition-colors ${tab === t.key ? 'bg-ink-50 text-ink-950' : 'hover:bg-lagoon-700'}`}
+              >
+                {t.icon}{t.label}
+              </button>
+            ))}
+          </div>
         </div>
-
+      </div>
+      <div className="page pt-8">
         {isDemo && (
-          <p className="mb-5 rounded-xl bg-gold-50 border border-gold-100 px-4 py-3 text-sm text-gold-800">
+          <p className="mb-6 rounded-lg bg-marigold-200 px-4 py-3 text-base text-ink-950">
             {tab === 'flights'
               ? 'Your own flights are on top. Add, edit or cancel them, only you can see them.'
               : 'This is view only in the demo, because all visitors share it.'}
@@ -135,9 +138,10 @@ function FlightsAdmin() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-ink-500">{flights.length} flights</p>
-        <button onClick={() => setShowForm((s) => !s)} className="btn-primary text-sm">
+      <FlightNumbers flights={flights} />
+      <div className="flex items-center justify-between pt-3">
+        <h2 className="text-3xl font-bold">All flights</h2>
+        <button onClick={() => setShowForm((s) => !s)} className="btn-dark text-sm">
           {showForm ? <><X className="w-4 h-4" /> Close</> : <><Plus className="w-4 h-4" /> Add flight</>}
         </button>
       </div>
@@ -145,47 +149,47 @@ function FlightsAdmin() {
       {error && <ErrorBanner message={error} />}
 
       {showForm && (
-        <form onSubmit={create} className="card p-6 animate-fade-down">
+        <form onSubmit={create} className="panel p-6 animate-fade-down">
           <h3 className="font-display font-semibold text-ink-900 mb-4">Create new flight</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div><label className="label">Flight number</label><input required value={form.flightNumber} onChange={(e) => setForm({ ...form, flightNumber: e.target.value })} className="input" placeholder="UK 808" /></div>
-            <div><label className="label">Aircraft</label>
-              <select required value={form.airplaneId} onChange={(e) => setForm({ ...form, airplaneId: e.target.value })} className="input">
+            <div><label className="label" htmlFor="admin-1">Flight number</label><input id="admin-1" required value={form.flightNumber} onChange={(e) => setForm({ ...form, flightNumber: e.target.value })} className="input" placeholder="UK 808" /></div>
+            <div><label className="label" htmlFor="admin-2">Aircraft</label>
+              <select id="admin-2" required value={form.airplaneId} onChange={(e) => setForm({ ...form, airplaneId: e.target.value })} className="input">
                 <option value="">Select aircraft</option>
                 {airplanes.map((a) => <option key={a.id} value={a.id}>{a.modelNumber} (cap {a.capacity})</option>)}
               </select>
             </div>
-            <div><label className="label">Departure airport</label>
-              <select required value={form.departureAirportId} onChange={(e) => setForm({ ...form, departureAirportId: e.target.value })} className="input">
+            <div><label className="label" htmlFor="admin-3">Departure airport</label>
+              <select id="admin-3" required value={form.departureAirportId} onChange={(e) => setForm({ ...form, departureAirportId: e.target.value })} className="input">
                 <option value="">Select airport</option>
                 {airports.map((a) => <option key={a.code} value={a.code}>{a.code} — {a.city?.name ?? a.name}</option>)}
               </select>
             </div>
-            <div><label className="label">Arrival airport</label>
-              <select required value={form.arrivalAirportId} onChange={(e) => setForm({ ...form, arrivalAirportId: e.target.value })} className="input">
+            <div><label className="label" htmlFor="admin-4">Arrival airport</label>
+              <select id="admin-4" required value={form.arrivalAirportId} onChange={(e) => setForm({ ...form, arrivalAirportId: e.target.value })} className="input">
                 <option value="">Select airport</option>
                 {airports.map((a) => <option key={a.code} value={a.code}>{a.code} — {a.city?.name ?? a.name}</option>)}
               </select>
             </div>
-            <div><label className="label">Departure time</label><input required type="datetime-local" value={form.departureTime} onChange={(e) => setForm({ ...form, departureTime: e.target.value })} className="input" /></div>
-            <div><label className="label">Arrival time</label><input required type="datetime-local" value={form.arrivalTime} onChange={(e) => setForm({ ...form, arrivalTime: e.target.value })} className="input" /></div>
-            <div><label className="label">Price (₹)</label><input required type="number" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className="input" placeholder="4200" /></div>
-            <div><label className="label">Boarding gate</label><input value={form.boardingGate} onChange={(e) => setForm({ ...form, boardingGate: e.target.value })} className="input" placeholder="12A" /></div>
-            <div><label className="label">Total seats</label><input required type="number" value={form.totalSeats} onChange={(e) => setForm({ ...form, totalSeats: e.target.value })} className="input" placeholder="150" /></div>
+            <div><label className="label" htmlFor="admin-5">Departure time</label><input id="admin-5" required type="datetime-local" value={form.departureTime} onChange={(e) => setForm({ ...form, departureTime: e.target.value })} className="input" /></div>
+            <div><label className="label" htmlFor="admin-6">Arrival time</label><input id="admin-6" required type="datetime-local" value={form.arrivalTime} onChange={(e) => setForm({ ...form, arrivalTime: e.target.value })} className="input" /></div>
+            <div><label className="label" htmlFor="admin-7">Price (₹)</label><input id="admin-7" required type="number" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className="input" placeholder="4200" /></div>
+            <div><label className="label" htmlFor="admin-8">Boarding gate</label><input id="admin-8" value={form.boardingGate} onChange={(e) => setForm({ ...form, boardingGate: e.target.value })} className="input" placeholder="12A" /></div>
+            <div><label className="label" htmlFor="admin-9">Total seats</label><input id="admin-9" required type="number" value={form.totalSeats} onChange={(e) => setForm({ ...form, totalSeats: e.target.value })} className="input" placeholder="150" /></div>
           </div>
-          <button type="submit" disabled={saving} className="btn-primary mt-5">{saving ? <><Loader2 className="w-4 h-4 animate-spin" /> Saving…</> : 'Create flight'}</button>
+          <button type="submit" disabled={saving} className="btn-dark mt-5">{saving ? <><Loader2 className="w-4 h-4 animate-spin" /> Saving…</> : 'Create flight'}</button>
         </form>
       )}
 
       {loading ? (
-        <div className="card p-8 text-center text-ink-400"><Loader2 className="w-6 h-6 animate-spin mx-auto" /></div>
+        <div className="panel p-8 text-center text-ink-600"><Loader2 className="w-6 h-6 animate-spin mx-auto" /></div>
       ) : (
-        <div className="card overflow-hidden">
+        <div className="panel overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-ink-50 text-ink-500 text-xs uppercase">
+            <table className="w-full text-base">
+              <thead className="border-b border-ink-200 text-ink-600 text-sm">
                 <tr>
-                  <Th>Flight</Th><Th>Route</Th><Th>Departs</Th><Th>Arrives</Th><Th>Price</Th><Th>Gate</Th><Th>Seats</Th><Th>{''}</Th>
+                  <Th>Flight</Th><Th>Route</Th><Th>Departs</Th><Th>Arrives</Th><Th>Price</Th><Th>Gate</Th><Th>Seats</Th><Th><span className="sr-only">Actions</span></Th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-ink-100">
@@ -203,13 +207,34 @@ function FlightsAdmin() {
             </table>
           </div>
           {shown < sorted.length && (
-            <button onClick={() => setShown((n) => n + ROWS_AT_ONCE)} className="w-full py-3 border-t border-ink-100 text-sm font-medium text-sky-600 hover:bg-sky-50 transition">
+            <button onClick={() => setShown((n) => n + ROWS_AT_ONCE)} className="w-full py-3 border-t border-ink-100 text-sm font-medium text-lagoon-600 hover:bg-lagoon-50 transition">
               Show more ({sorted.length - shown} left)
             </button>
           )}
         </div>
       )}
     </div>
+  );
+}
+
+/** A quick look at the next 24 hours. */
+function FlightNumbers({ flights }: { flights: Flight[] }) {
+  const soon = flights.filter((f) => f.status !== 'cancelled' && new Date(f.departureTime).getTime() < Date.now() + 86400000);
+  const numbers = [
+    { label: 'Leaving in 24 hours', value: soon.length },
+    { label: 'Seats left on them', value: soon.reduce((sum, f) => sum + f.totalSeats, 0) },
+    { label: 'Flights planned', value: flights.filter((f) => f.status !== 'cancelled').length },
+    { label: 'Cancelled', value: flights.filter((f) => f.status === 'cancelled').length },
+  ];
+  return (
+    <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {numbers.map((n) => (
+        <div key={n.label} className="panel px-5 py-4">
+          <dt className="text-base text-ink-600">{n.label}</dt>
+          <dd className="font-display text-5xl font-bold leading-none tabular-nums">{n.value.toLocaleString('en-IN')}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -261,16 +286,16 @@ function FlightRow({ flight, isOwn, readOnly, onChange, onError }: FlightRowProp
   const action = 'font-medium hover:underline disabled:opacity-60';
 
   return (
-    <tr className={cancelled ? 'text-ink-400' : 'hover:bg-sky-50/50'}>
+    <tr className={cancelled ? 'text-ink-600' : 'hover:bg-lagoon-50/50'}>
       <Td>
         <span className={`font-semibold ${cancelled ? '' : 'text-ink-900'}`}>{flight.flightNumber}</span>
         {isOwn && !cancelled && <span className="badge bg-success-100 text-success-700 ml-2">Yours</span>}
         {cancelled && <span className="badge bg-danger-50 text-danger-600 ml-2">Cancelled</span>}
       </Td>
-      <Td>{flight.departureAirportId} → {flight.arrivalAirportId}</Td>
-      <Td>{formatTime(flight.departureTime)} <span className="text-ink-400">{formatDate(flight.departureTime)}</span></Td>
-      <Td>{formatTime(flight.arrivalTime)} <span className="text-ink-400">{formatDate(flight.arrivalTime)}</span></Td>
-      <Td className={cancelled ? '' : 'font-semibold text-sky-600'}>
+      <Td className="whitespace-nowrap">{flight.departureAirportId} to {flight.arrivalAirportId}</Td>
+      <Td><b className="font-semibold">{formatClock(flight.departureTime)}</b> <span className="whitespace-nowrap text-ink-600">{formatDate(flight.departureTime)}</span></Td>
+      <Td><b className="font-semibold">{formatClock(flight.arrivalTime)}</b></Td>
+      <Td className={cancelled ? '' : 'font-semibold'}>
         {mode === 'edit'
           ? <input aria-label="Price" type="number" min="1" value={price} onChange={(e) => setPrice(e.target.value)} className="input py-1 w-24" />
           : formatCurrency(flight.price)}
@@ -285,21 +310,21 @@ function FlightRow({ flight, isOwn, readOnly, onChange, onError }: FlightRowProp
         <div className="flex items-center justify-end gap-3 whitespace-nowrap">
           {mode === 'view' && canChange && (
             <>
-              <button onClick={startEdit} className={`${action} text-sky-600`}>Edit</button>
+              <button onClick={startEdit} className={`${action} text-lagoon-600`}>Edit</button>
               <button onClick={() => setMode('cancel')} className={`${action} text-danger-600`}>Cancel flight</button>
             </>
           )}
           {mode === 'edit' && (
             <>
-              <button onClick={save} disabled={saving} className={`${action} text-sky-600`}>{saving ? 'Saving…' : 'Save'}</button>
-              <button onClick={() => setMode('view')} disabled={saving} className={`${action} text-ink-500`}>Close</button>
+              <button onClick={save} disabled={saving} className={`${action} text-lagoon-600`}>{saving ? 'Saving…' : 'Save'}</button>
+              <button onClick={() => setMode('view')} disabled={saving} className={`${action} text-ink-600`}>Close</button>
             </>
           )}
           {mode === 'cancel' && (
             <>
               <span className="text-ink-600">Refund all bookings?</span>
               <button onClick={cancel} disabled={saving} className={`${action} text-danger-600`}>{saving ? 'Cancelling…' : 'Yes, cancel'}</button>
-              <button onClick={() => setMode('view')} disabled={saving} className={`${action} text-ink-500`}>Keep</button>
+              <button onClick={() => setMode('view')} disabled={saving} className={`${action} text-ink-600`}>Keep</button>
             </>
           )}
         </div>
@@ -352,9 +377,9 @@ function AirplanesAdmin() {
       onToggle={() => setShowForm((s) => !s)}
       form={
         <form onSubmit={create} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div><label className="label">Model number</label><input required value={model} onChange={(e) => setModel(e.target.value)} className="input" placeholder="A320" /></div>
-          <div><label className="label">Capacity</label><input required type="number" max={1000} value={capacity} onChange={(e) => setCapacity(e.target.value)} className="input" placeholder="180" /></div>
-          <button type="submit" disabled={saving} className="btn-primary sm:col-span-2">{saving ? 'Saving…' : 'Add aircraft'}</button>
+          <div><label className="label" htmlFor="admin-10">Model number</label><input id="admin-10" required value={model} onChange={(e) => setModel(e.target.value)} className="input" placeholder="A320" /></div>
+          <div><label className="label" htmlFor="admin-11">Capacity</label><input id="admin-11" required type="number" max={1000} value={capacity} onChange={(e) => setCapacity(e.target.value)} className="input" placeholder="180" /></div>
+          <button type="submit" disabled={saving} className="btn-dark sm:col-span-2">{saving ? 'Saving…' : 'Add aircraft'}</button>
         </form>
       }
       headers={['Model', 'Capacity']}
@@ -419,16 +444,16 @@ function AirportsAdmin() {
       error={error}
       form={
         <form onSubmit={create} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div><label className="label">Name</label><input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input" placeholder="Chhatrapati Shivaji Intl" /></div>
-          <div><label className="label">Code</label><input required value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} className="input" placeholder="BOM" /></div>
-          <div><label className="label">Address</label><input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} className="input" placeholder="Mumbai, MH" /></div>
-          <div><label className="label">City</label>
-            <select required value={form.cityId} onChange={(e) => setForm({ ...form, cityId: e.target.value })} className="input">
+          <div><label className="label" htmlFor="admin-12">Name</label><input id="admin-12" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input" placeholder="Chhatrapati Shivaji Intl" /></div>
+          <div><label className="label" htmlFor="admin-13">Code</label><input id="admin-13" required value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} className="input" placeholder="BOM" /></div>
+          <div><label className="label" htmlFor="admin-14">Address</label><input id="admin-14" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} className="input" placeholder="Mumbai, MH" /></div>
+          <div><label className="label" htmlFor="admin-15">City</label>
+            <select id="admin-15" required value={form.cityId} onChange={(e) => setForm({ ...form, cityId: e.target.value })} className="input">
               <option value="">{cities.length ? 'Select city' : 'No cities available'}</option>
               {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>
-          <button type="submit" disabled={saving} className="btn-primary sm:col-span-2">{saving ? 'Saving…' : 'Add airport'}</button>
+          <button type="submit" disabled={saving} className="btn-dark sm:col-span-2">{saving ? 'Saving…' : 'Add airport'}</button>
         </form>
       }
       headers={['Code', 'Name', 'City']}
@@ -478,34 +503,34 @@ function CitiesAdmin() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <p className="text-sm text-ink-500">{items.length} cities</p>
+        <p className="text-sm text-ink-600">{items.length} cities</p>
         {!isDemo && (
-          <button onClick={() => setShowForm((s) => !s)} className="btn-primary text-sm">
+          <button onClick={() => setShowForm((s) => !s)} className="btn-dark text-sm">
             {showForm ? <><X className="w-4 h-4" /> Close</> : <><Plus className="w-4 h-4" /> Add city</>}
           </button>
         )}
       </div>
       {error && <ErrorBanner message={error} />}
       {showForm && (
-        <form onSubmit={create} className="card p-6 animate-fade-down">
+        <form onSubmit={create} className="panel p-6 animate-fade-down">
           <div className="flex flex-col sm:flex-row gap-4 items-end">
-            <div className="flex-1 w-full"><label className="label">City name</label><input required value={name} onChange={(e) => setName(e.target.value)} className="input" placeholder="Mumbai" /></div>
-            <button type="submit" disabled={saving} className="btn-primary">{saving ? 'Saving…' : 'Add city'}</button>
+            <div className="flex-1 w-full"><label className="label" htmlFor="admin-city">City name</label><input id="admin-city" required value={name} onChange={(e) => setName(e.target.value)} className="input" placeholder="Mumbai" /></div>
+            <button type="submit" disabled={saving} className="btn-dark">{saving ? 'Saving…' : 'Add city'}</button>
           </div>
         </form>
       )}
       {loading ? (
-        <div className="card p-8 text-center text-ink-400"><Loader2 className="w-6 h-6 animate-spin mx-auto" /></div>
+        <div className="panel p-8 text-center text-ink-600"><Loader2 className="w-6 h-6 animate-spin mx-auto" /></div>
       ) : items.length === 0 ? (
-        <div className="card p-8 text-center text-ink-400 text-sm">No cities yet</div>
+        <div className="panel p-8 text-center text-ink-600 text-sm">No cities yet</div>
       ) : (
         <div className="flex flex-wrap gap-2">
           {items.map((c) => (
             <div key={c.id} className={`flex items-center gap-2 bg-white border border-ink-100 rounded-xl pl-4 py-2 ${isDemo ? 'pr-4' : 'pr-1.5'}`}>
-              <MapPin className="w-4 h-4 text-sky-500" />
+              <MapPin className="w-4 h-4 text-lagoon-500" />
               <span className="text-sm font-medium text-ink-800">{c.name}</span>
               {!isDemo && (
-                <button onClick={() => remove(c.id)} aria-label="Delete" className="grid place-items-center w-7 h-7 rounded-lg text-ink-400 hover:text-danger-600 hover:bg-danger-50 transition">
+                <button onClick={() => remove(c.id)} aria-label="Delete" className="grid place-items-center w-7 h-7 rounded-lg text-ink-600 hover:text-danger-600 hover:bg-danger-50 transition">
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               )}
@@ -539,31 +564,31 @@ function RolesAdmin() {
   return (
     <div className="max-w-lg">
       {!hasRole('admin') && (
-        <div className="card p-4 mb-5 flex items-start gap-2.5 text-sm text-gold-800 bg-gold-50 border-gold-100">
+        <div className="panel p-4 mb-5 flex items-start gap-2.5 text-sm text-marigold-800 bg-marigold-50 border-marigold-100">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           Only admins can assign roles. You're viewing this in read-only mode.
         </div>
       )}
-      <form onSubmit={assign} className="card p-6">
+      <form onSubmit={assign} className="panel p-6">
         <div className="flex items-center gap-2.5 mb-4">
-          <div className="grid place-items-center w-10 h-10 rounded-xl bg-sky-50 text-sky-600"><UserCog className="w-5 h-5" /></div>
+          <div className="grid place-items-center w-10 h-10 rounded-xl bg-lagoon-50 text-lagoon-600"><UserCog className="w-5 h-5" /></div>
           <div>
             <h3 className="font-display font-semibold text-ink-900">Assign a role</h3>
-            <p className="text-xs text-ink-400">Grant admin, customer, or flight company access</p>
+            <p className="text-sm text-ink-600">Grant admin, customer, or flight company access</p>
           </div>
         </div>
         {error && <div className="mb-4"><ErrorBanner message={error} /></div>}
         {done && <div className="mb-4 flex items-center gap-2 rounded-xl bg-success-50 border border-success-100 px-4 py-3 text-sm text-success-700"><CheckCircle2 className="w-4 h-4" /> Role assigned successfully.</div>}
         <div className="space-y-4">
-          <div><label className="label">User ID</label><input required type="number" value={userId} onChange={(e) => setUserId(e.target.value)} className="input" placeholder="12" /></div>
-          <div><label className="label">Role</label>
-            <select value={role} onChange={(e) => setRole(e.target.value)} className="input">
+          <div><label className="label" htmlFor="admin-16">User ID</label><input id="admin-16" required type="number" value={userId} onChange={(e) => setUserId(e.target.value)} className="input" placeholder="12" /></div>
+          <div><label className="label" htmlFor="admin-17">Role</label>
+            <select id="admin-17" value={role} onChange={(e) => setRole(e.target.value)} className="input">
               <option value="admin">Admin</option>
               <option value="customer">Customer</option>
               <option value="flight_company">Flight Company</option>
             </select>
           </div>
-          <button type="submit" disabled={saving || !hasRole('admin')} className="btn-primary w-full">{saving ? 'Assigning…' : 'Assign role'}</button>
+          <button type="submit" disabled={saving || !hasRole('admin')} className="btn-dark w-full">{saving ? 'Assigning…' : 'Assign role'}</button>
         </div>
       </form>
     </div>
@@ -581,33 +606,33 @@ function AdminList({ title, count, loading, showForm, onToggle, form, headers, r
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <p className="text-sm text-ink-500">{count} {title.toLowerCase()}</p>
+        <p className="text-sm text-ink-600">{count} {title.toLowerCase()}</p>
         {!isDemo && (
-          <button onClick={onToggle} className="btn-primary text-sm">
+          <button onClick={onToggle} className="btn-dark text-sm">
             {showForm ? <><X className="w-4 h-4" /> Close</> : <><Plus className="w-4 h-4" /> Add</>}
           </button>
         )}
       </div>
       {error && <ErrorBanner message={error} />}
-      {showForm && <div className="card p-6 animate-fade-down">{form}</div>}
+      {showForm && <div className="panel p-6 animate-fade-down">{form}</div>}
       {loading ? (
-        <div className="card p-8 text-center text-ink-400"><Loader2 className="w-6 h-6 animate-spin mx-auto" /></div>
+        <div className="panel p-8 text-center text-ink-600"><Loader2 className="w-6 h-6 animate-spin mx-auto" /></div>
       ) : rows.length === 0 ? (
-        <div className="card p-8 text-center text-ink-400 text-sm">{emptyText}</div>
+        <div className="panel p-8 text-center text-ink-600 text-sm">{emptyText}</div>
       ) : (
-        <div className="card overflow-hidden">
+        <div className="panel overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-ink-50 text-ink-500 text-xs uppercase">
+            <table className="w-full text-base">
+              <thead className="border-b border-ink-200 text-ink-600 text-sm">
                 <tr>{headers.map((h) => <Th key={h}>{h}</Th>)}{!isDemo && <Th>Actions</Th>}</tr>
               </thead>
               <tbody className="divide-y divide-ink-100">
                 {rows.map((row, i) => (
-                  <tr key={ids[i] ?? i} className="hover:bg-sky-50/50">
+                  <tr key={ids[i] ?? i} className="hover:bg-lagoon-50/50">
                     {row.map((cell, j) => <Td key={j}>{cell}</Td>)}
                     {!isDemo && (
                       <Td>
-                        <button onClick={() => onDelete(ids[i])} aria-label="Delete" className="text-ink-400 hover:text-danger-600 transition"><Trash2 className="w-4 h-4" /></button>
+                        <button onClick={() => onDelete(ids[i])} aria-label="Delete" className="text-ink-600 hover:text-danger-600 transition"><Trash2 className="w-4 h-4" /></button>
                       </Td>
                     )}
                   </tr>
@@ -622,8 +647,8 @@ function AdminList({ title, count, loading, showForm, onToggle, form, headers, r
 }
 
 function Th({ children }: { children: React.ReactNode }) {
-  return <th className="text-left font-medium px-4 py-3">{children}</th>;
+  return <th scope="col" className="text-left font-semibold px-4 py-3">{children}</th>;
 }
 function Td({ children, className = '' }: { children: React.ReactNode; className?: string }) {
-  return <td className={`px-4 py-3 text-ink-700 ${className}`}>{children}</td>;
+  return <td className={`px-4 py-3.5 tabular-nums ${className}`}>{children}</td>;
 }

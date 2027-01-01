@@ -28,7 +28,7 @@ describe('Admin route guard', () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getAllByRole('button', { name: 'Admin' }).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole('link', { name: 'Admin' }).length).toBeGreaterThan(0);
     });
     expect(window.location.hash).toBe('#/admin');
   });
@@ -39,7 +39,7 @@ describe('Admin route guard', () => {
     render(<App />);
 
     await waitFor(() => expect(window.location.hash).toBe('#/'));
-    expect(screen.queryByRole('button', { name: 'Admin' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Admin' })).toBeNull();
   });
 
   it('redirects to signin when no session is restored', async () => {

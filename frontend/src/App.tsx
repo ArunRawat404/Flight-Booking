@@ -3,22 +3,48 @@ import { useRoute, useNavigate, matchRoute, signInPath } from '@/lib/router';
 import { Header, Footer } from '@/components/Shell';
 import { DemoBanner } from '@/components/DemoBanner';
 import { DemoGuide } from '@/components/DemoGuide';
+import { EmptyState } from '@/components/Feedback';
+import { href } from '@/lib/links';
 import { HomePage } from '@/pages/HomePage';
 import { SearchPage } from '@/pages/SearchPage';
 import { FlightDetailPage } from '@/pages/FlightDetailPage';
 import { BookingPage } from '@/pages/BookingPage';
 import { BookingsPage } from '@/pages/BookingsPage';
 import { AuthPage } from '@/pages/AuthPage';
-import { SettingsPage } from '@/pages/SettingsPage';
-import { AdminPage } from '@/pages/AdminPage';
-import { useEffect, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useRef, type ReactNode } from 'react';
+
+// few visitors open these, so do not make everyone download them
+const AdminPage = lazy(() => import('@/pages/AdminPage').then((m) => ({ default: m.AdminPage })));
+const SettingsPage = lazy(() => import('@/pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+
+const TITLES: [string, string][] = [
+  ['/search', 'Search flights'], ['/flights/:id', 'Flight'], ['/booking/:id', 'Booking'], ['/bookings', 'My trips'],
+  ['/admin', 'Admin'], ['/signin', 'Sign in'], ['/signup', 'Create an account'], ['/settings', 'Settings'],
+];
+
+/** Sets the title and moves the focus to the new page, so a screen reader notices that it changed. */
+function usePageChange(path: string) {
+  const main = useRef<HTMLElement>(null);
+  const first = useRef(true);
+  useEffect(() => {
+    const title = TITLES.find(([pattern]) => matchRoute(pattern, path))?.[1];
+    document.title = title ? `${title} | SkyHaven` : 'SkyHaven | Flight booking';
+    if (!first.current) {
+      main.current?.focus({ preventScroll: true });
+      // a new page starts at the top, but another date in the search keeps its place
+      window.scrollTo({ top: 0 });
+    }
+    first.current = false;
+  }, [path]);
+  return main;
+}
 
 function Router() {
   const route = useRoute();
   const { user, loading } = useAuth();
-  const nav = useNavigate();
 
   const path = route.path;
+  const main = usePageChange(path);
 
   if (matchRoute('/signin', path)) {
     return (
@@ -54,14 +80,15 @@ function Router() {
   } else if (matchRoute('/settings', path)) {
     page = <SettingsPage />;
   } else {
-    page = <NotFound onHome={() => nav('/')} />;
+    page = <NotFound />;
   }
 
   return (
     <div className="min-h-screen flex flex-col">
+      <a href="#main" onClick={(e) => { e.preventDefault(); main.current?.focus(); }} className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[70] focus:rounded focus:bg-white focus:px-4 focus:py-2">Skip to content</a>
       <DemoBanner />
       <Header />
-      <main className="flex-1">{page}</main>
+      <main id="main" ref={main} tabIndex={-1} className="flex-1 focus:outline-none"><Suspense fallback={<SessionLoading />}>{page}</Suspense></main>
       <Footer />
       <DemoGuide />
     </div>
@@ -69,11 +96,7 @@ function Router() {
 }
 
 function SessionLoading() {
-  return (
-    <div className="min-h-screen grid place-items-center bg-sky-50">
-      <div className="animate-pulse text-ink-400 text-sm">Loading…</div>
-    </div>
-  );
+  return <div className="page min-h-screen pt-[108px]" aria-busy="true"><div className="skeleton h-64" /></div>;
 }
 
 function RequireAuth({ user, loading, children }: { user: ReturnType<typeof useAuth>['user']; loading: boolean; children: ReactNode }) {
@@ -103,15 +126,10 @@ function RequireAdmin({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-function NotFound({ onHome }: { onHome: () => void }) {
+function NotFound() {
   return (
-    <div className="min-h-screen grid place-items-center bg-sky-50 pt-20">
-      <div className="text-center px-4">
-        <p className="font-display font-bold text-6xl text-sky-600">404</p>
-        <h1 className="font-display font-semibold text-xl text-ink-800 mt-3">Page not found</h1>
-        <p className="text-sm text-ink-500 mt-2">The page you're looking for doesn't exist.</p>
-        <button onClick={onHome} className="btn-primary mt-6">Back to home</button>
-      </div>
+    <div className="page min-h-screen pt-[108px]">
+      <EmptyState isPage title="This page took off without us" description="The address is wrong, or the page is gone." action={<a href={href('/')} className="btn-dark">Back to home</a>} />
     </div>
   );
 }

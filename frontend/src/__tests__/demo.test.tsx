@@ -34,7 +34,7 @@ describe('demo without sign up', () => {
     await waitFor(() => expect(window.location.hash).toBe('#/search'));
     expect(getToken()).toBe('demo-token');
     expect(await screen.findByLabelText('Demo guide')).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: 'Admin' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: 'Admin' }).length).toBeGreaterThan(0);
   });
 
   it('closes the guide when a step is picked, so it does not cover the page', async () => {

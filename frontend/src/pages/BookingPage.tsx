@@ -1,393 +1,156 @@
-import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Plane, Clock, Tag, ShieldCheck, CreditCard, CheckCircle2, AlertCircle, Loader2, Sparkles, Calendar } from 'lucide-react';
-import { useRoute, useNavigate, matchRoute } from '@/lib/router';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type InputHTMLAttributes } from 'react';
+import { Loader2, Printer } from 'lucide-react';
+import { useRoute, useNavigate, matchRoute, signInPath } from '@/lib/router';
 import { api } from '@/lib/api';
-import type { Booking, BookingStatus } from '@/types';
-import { formatTime, formatDate, formatDuration, durationMinutes, formatCurrency, formatDateLong } from '@/lib/format';
-import { ErrorBanner, EmptyState } from '@/components/Feedback';
 import { useAuth } from '@/lib/auth';
-import { isDemoMode } from '@/lib/api';
 import { markStepDone } from '@/lib/demoSteps';
+import { formatCurrency, formatDateLong } from '@/lib/format';
+import { href } from '@/lib/links';
+import type { Booking } from '@/types';
+import { BoardingPass, bookingRef } from '@/components/BoardingPass';
+import { EmptyState, ErrorBanner } from '@/components/Feedback';
+import { HoldTimer } from '@/components/HoldTimer';
+import { Route } from '@/components/Route';
 
-type Stage = 'loading' | 'pay' | 'processing' | 'success' | 'unavailable' | 'error' | 'outcome';
-
-/** Human wording for the non-booked statuses Booking service can return. */
-const STATUS_LABEL: Record<BookingStatus, string> = {
-  booked: 'Booked',
-  initiated: 'Initiated',
-  pending: 'Pending',
-  cancelled: 'Cancelled',
-};
+type Stage = 'loading' | 'missing' | 'failed' | 'pay' | 'paying' | 'over' | 'cancelled' | 'paid';
 
 function newIdempotencyKey(bookingId: number): string {
-  const unique =
-    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-  return `kh-${bookingId}-${unique}`;
+  return `web-${bookingId}-${crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
 }
 
 export function BookingPage() {
   const route = useRoute();
   const nav = useNavigate();
-  const { user, isDemo } = useAuth();
-  const params = matchRoute('/booking/:id', route.path);
-  const id = Number(params?.id ?? '0');
+  const { user, loading: authLoading, isDemo } = useAuth();
+  const id = Number(matchRoute('/booking/:id', route.path)?.id);
+
   const [booking, setBooking] = useState<Booking | null>(null);
   const [stage, setStage] = useState<Stage>('loading');
   const [error, setError] = useState('');
-  const [outcome, setOutcome] = useState<{ status: BookingStatus; message: string } | null>(null);
-  // demo visitors should not have to think of a card, and should never type a real one
-  const prefill = isDemo || isDemoMode();
-  const [cardName, setCardName] = useState(prefill ? 'Demo User' : '');
-  const [cardNumber, setCardNumber] = useState(prefill ? '4242 4242 4242 4242' : '');
-  const [expiry, setExpiry] = useState(prefill ? '12/30' : '');
-  const [cvv, setCvv] = useState(prefill ? '123' : '');
-
-  const idempotencyKeyRef = useRef<string | null>(null);
+  // true only right after paying, a pass opened later does not need to be printed again
+  const [justPaid, setJustPaid] = useState(false);
+  // One key for all tries of this payment, so a repeated click or a lost reply never charges twice
+  const key = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!user) {
-      nav('/signin');
-      return;
-    }
-    if (!id) return;
-    // New booking id ⇒ new payment attempt.
-    idempotencyKeyRef.current = null;
+    if (authLoading) return;
+    if (!user) return nav(signInPath());
+    let current = true;
+    key.current = null;
     api.getBookings().then((res) => {
-      if (res.success) {
-        const b = res.data.find((x) => x.id === id);
-        if (b) {
-          setBooking(b);
-          if (b.status === 'cancelled') {
-            setOutcome({ status: b.status, message: 'This booking is cancelled and its seats are released. You can book the flight again.' });
-            setStage('outcome');
-          } else {
-            setStage(b.status === 'booked' ? 'success' : 'pay');
-          }
-        } else {
-          setBooking(null);
-          setError('');
-          setStage('unavailable');
-        }
-      } else {
-        setBooking(null);
-        setError(res.message);
-        setStage('error');
-      }
+      if (!current) return;
+      if (!res.success) { setError(res.message); return setStage('failed'); }
+      const found = res.data.find((b) => b.id === id);
+      setBooking(found ?? null);
+      setStage(!found ? 'missing' : found.status === 'booked' ? 'paid' : found.status === 'cancelled' ? 'cancelled' : 'pay');
     });
-  }, [id, user, nav]);
+    return () => { current = false; };
+  }, [id, user, authLoading, nav]);
 
-  const pay = async () => {
-    if (!booking || !user) return;
-    // Second guard against a double-submit: the Pay button is disabled while
-    // processing, but a stray form submit must not start a second request.
-    if (stage === 'processing') return;
+  const onTimeUp = useCallback(() => setStage((s) => (s === 'pay' ? 'over' : s)), []);
 
-    const submittedId = booking.id;
-    if (!idempotencyKeyRef.current) {
-      idempotencyKeyRef.current = newIdempotencyKey(submittedId);
-    }
-    const idempotencyKey = idempotencyKeyRef.current;
-
+  const pay = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!booking || stage !== 'pay') return;
+    key.current ??= newIdempotencyKey(booking.id);
     setError('');
-    setStage('processing');
-    const res = await api.makePayment(submittedId, booking.totalCost, idempotencyKey);
-
+    setStage('paying');
+    const res = await api.makePayment(booking.id, booking.totalCost, key.current);
     if (!res.success) {
       setError(res.message);
-      setStage('pay');
-      return;
+      return setStage('pay');
     }
-
-    const paid = res.data as Booking | undefined;
-    if (!paid || paid.id !== submittedId) {
-      setError(
-        `The payment response did not describe booking #${submittedId}, so it cannot be confirmed. Check "My trips" before trying again.`,
-      );
-      setStage('pay');
-      return;
-    }
-
-    setBooking(paid);
-    if (paid.status !== 'booked') {
-      setOutcome({ status: paid.status, message: res.message });
-      setStage('outcome');
-      return;
-    }
-
-    idempotencyKeyRef.current = null;
+    setBooking({ ...booking, ...res.data, flight: booking.flight });
+    if (res.data.status !== 'booked') return setStage('cancelled');
     markStepDone('book');
-    setStage('success');
+    setJustPaid(true);
+    setStage('paid');
+    window.scrollTo({ top: 0 });
   };
 
-  if (stage === 'loading') {
+  const searchAgain = booking?.flight
+    ? `/flights/${booking.flightId}?travelers=${booking.noOfSeats}`
+    : '/search';
+
+  if (stage === 'paid' && booking) {
     return (
-      <div className="min-h-screen bg-sky-50 pt-20 max-w-2xl mx-auto px-4 py-12">
-        <div className="card p-8 animate-pulse">
-          <div className="skeleton h-8 w-40 mb-6" />
-          <div className="skeleton h-32 w-full mb-6" />
-          <div className="skeleton h-24 w-full" />
+      <div className="min-h-screen bg-lagoon-600 pb-20 pt-[68px]">
+        <div className="page max-w-4xl pt-12">
+          <div className="no-print mb-8 text-white">
+            <h1 className="text-5xl font-bold leading-[.95] sm:text-6xl">{justPaid ? 'You are booked!' : 'Your boarding pass'}</h1>
+            <p className="mt-2 text-lg text-lagoon-50">
+              {justPaid ? (isDemo ? 'A real traveller gets this by email too.' : 'We sent it to your email too.') : booking.flight && formatDateLong(booking.flight.departureTime)}
+            </p>
+          </div>
+          <div className={justPaid ? 'animate-print' : ''}><BoardingPass booking={booking} name={isDemo ? 'Demo traveller' : user?.email ?? ''} /></div>
+          <div className="no-print mt-8 flex flex-wrap gap-3">
+            <a href={href('/bookings')} className="btn bg-white text-lagoon-900 hover:bg-marigold-100">See my trips</a>
+            <button onClick={() => window.print()} className="btn border border-white/60 text-white hover:bg-white/10"><Printer className="h-4 w-4" aria-hidden="true" /> Print</button>
+          </div>
         </div>
       </div>
     );
   }
 
-  if (stage === 'unavailable') {
+  if (stage !== 'pay' && stage !== 'paying') {
     return (
-      <div className="min-h-screen bg-sky-50 pt-20 max-w-2xl mx-auto px-4 py-12">
-        <EmptyState
-          icon={<AlertCircle className="w-7 h-7" />}
-          title="Booking unavailable"
-          description="This booking is not available on your account. It may have been removed, or it belongs to a different account."
-          action={<button onClick={() => nav('/bookings')} className="btn-primary">View my trips</button>}
-        />
+      <div className="page min-h-screen pt-[108px]">
+        {stage === 'loading' && <div className="grid gap-8 lg:grid-cols-[1fr_400px]" aria-busy="true"><div className="skeleton h-96" /><div className="skeleton h-72" /></div>}
+        {stage === 'missing' && <EmptyState isPage title="We can't find this booking" description="It is not in your account." action={<a href={href('/bookings')} className="btn-dark">See my trips</a>} />}
+        {stage === 'failed' && <EmptyState isPage title="Your booking did not load" description={error} action={<button onClick={() => window.location.reload()} className="btn-dark">Try again</button>} />}
+        {stage === 'over' && <EmptyState isPage title="Time is up" description="The seats were not paid in five minutes, so they are on sale again. You were not charged." action={<a href={href(searchAgain)} className="btn-primary">Try this flight again</a>} />}
+        {stage === 'cancelled' && booking && <EmptyState isPage title={`Booking ${bookingRef(booking.id)} is cancelled`} description={booking.payment?.status === 'refunded' ? `${formatCurrency(booking.totalCost)} was refunded.` : 'You were not charged.'} action={<a href={href('/search')} className="btn-dark">Search flights</a>} />}
       </div>
-    );
-  }
-
-  // The bookings request itself failed, so whether the booking exists is unknown.
-  if (stage === 'error') {
-    return (
-      <div className="min-h-screen bg-sky-50 pt-20 max-w-2xl mx-auto px-4 py-12">
-        {error && <ErrorBanner message={error} />}
-        <EmptyState
-          icon={<AlertCircle className="w-7 h-7" />}
-          title="Couldn't load this booking"
-          description={error || 'The booking could not be loaded.'}
-          action={<button onClick={() => nav('/search')} className="btn-primary">Search flights</button>}
-        />
-      </div>
-    );
-  }
-
-  if (stage === 'success' && booking && booking.status === 'booked') {
-    return <SuccessScreen booking={booking} isDemo={isDemo} onContinue={() => nav('/bookings')} />;
-  }
-
-  if (stage === 'outcome' && booking && outcome) {
-    return (
-      <OutcomeScreen
-        booking={booking}
-        status={outcome.status}
-        message={outcome.message}
-        onViewTrips={() => nav('/bookings')}
-        onSearch={() => nav('/search')}
-      />
     );
   }
 
   if (!booking) return null;
-  const flight = booking.flight;
-  const dur = flight ? durationMinutes(flight.departureTime, flight.arrivalTime) : 0;
+  const paying = stage === 'paying';
 
   return (
-    <div className="min-h-screen bg-sky-50 pt-20">
-      <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <button onClick={() => nav('/search')} className="flex items-center gap-1.5 text-sm text-ink-500 hover:text-ink-800 mb-5 transition">
-          <ArrowLeft className="w-4 h-4" /> Back to search
-        </button>
-
-        {error && <div className="mb-5"><ErrorBanner message={error} onDismiss={() => setError('')} /></div>}
-
-        <h1 className="font-display font-bold text-2xl text-ink-900 mb-1">Review & pay</h1>
-        <p className="text-sm text-ink-500 mb-6">Confirm your trip details and complete payment to finalize your booking.</p>
-
-        {/* Trip summary */}
-        <div className="card p-6 mb-5 animate-fade-up">
-          <div className="flex items-center justify-between mb-4">
-            <span className="badge bg-gold-100 text-gold-700">
-              <Clock className="w-3 h-3" /> Pending payment
-            </span>
-            <p className="text-xs text-ink-400">Booking #{booking.id}</p>
+    <div className="min-h-screen bg-ink-50 pb-16 pt-[68px]">
+      <div className="page grid items-start gap-8 pt-10 lg:grid-cols-[1fr_420px]">
+        <form onSubmit={pay} className="panel p-5 sm:p-8">
+          <h1 className="text-5xl font-bold leading-none">Pay for your seats</h1>
+          <p className="mb-7 mt-2 text-ink-600">This is a demo. A test card is filled in and no money is taken, so never type a real card here.</p>
+          {error && <div className="mb-5"><ErrorBanner message={error} onDismiss={() => setError('')} /></div>}
+          <div className="grid gap-5 sm:grid-cols-2">
+            <Field className="sm:col-span-2" label="Name on card" defaultValue="Demo Traveller" />
+            <Field className="sm:col-span-2" label="Card number" defaultValue="4242 4242 4242 4242" inputMode="numeric" />
+            <Field label="Expiry" defaultValue="12/30" inputMode="numeric" />
+            <Field label="CVV" defaultValue="123" inputMode="numeric" maxLength={4} />
           </div>
+          <button type="submit" disabled={paying} className="btn-primary mt-7 min-h-[56px] w-full text-xl">
+            {paying ? <><Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> Paying</> : `Pay ${formatCurrency(booking.totalCost)}`}
+          </button>
+        </form>
 
-          {flight && (
-            <>
-              <div className="flex items-center gap-3 mb-5">
-                <div className="grid place-items-center w-10 h-10 rounded-xl bg-sky-50 text-sky-600">
-                  <Plane className="w-5 h-5 -rotate-45" />
-                </div>
-                <div>
-                  <p className="font-semibold text-ink-900">{flight.flightNumber}</p>
-                  <p className="text-xs text-ink-400">{flight.airplaneDetails?.modelNumber}</p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 py-4 border-y border-ink-100">
-                <div>
-                  <p className="text-2xl font-display font-bold text-ink-900">{formatTime(flight.departureTime)}</p>
-                  <p className="text-sm font-semibold text-ink-600">{flight.departureAirportId}</p>
-                  <p className="text-xs text-ink-400">{flight.departureAirport?.city?.name}</p>
-                </div>
-                <div className="flex flex-col items-center">
-                  <p className="text-xs text-ink-400 mb-1 flex items-center gap-1"><Clock className="w-3 h-3" />{formatDuration(dur)}</p>
-                  <Plane className="w-5 h-5 text-sky-500 -rotate-45" />
-                </div>
-                <div className="text-right">
-                  <p className="text-2xl font-display font-bold text-ink-900">{formatTime(flight.arrivalTime)}</p>
-                  <p className="text-sm font-semibold text-ink-600">{flight.arrivalAirportId}</p>
-                  <p className="text-xs text-ink-400">{flight.arrivalAirport?.city?.name}</p>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap gap-x-6 gap-y-2 mt-4 text-xs text-ink-500">
-                <span className="flex items-center gap-1.5"><Calendar className="w-3.5 h-3.5" /> {formatDate(flight.departureTime)}</span>
-                <span className="flex items-center gap-1.5"><Tag className="w-3.5 h-3.5" /> Gate {flight.boardingGate || '—'}</span>
-                <span className="flex items-center gap-1.5"><Plane className="w-3.5 h-3.5" /> {booking.noOfSeats} {booking.noOfSeats === 1 ? 'seat' : 'seats'}</span>
-              </div>
-            </>
-          )}
-
-          <div className="mt-5 pt-5 border-t border-ink-100 flex items-center justify-between">
-            <span className="text-sm text-ink-600">Total amount</span>
-            <span className="text-2xl font-display font-bold text-sky-600">{formatCurrency(booking.totalCost)}</span>
-          </div>
-        </div>
-
-        {/* Payment form */}
-        <div className="card p-6 animate-fade-up" style={{ animationDelay: '80ms' }}>
-          <div className="flex items-center gap-2 mb-5">
-            <ShieldCheck className="w-5 h-5 text-success-600" />
-            <h2 className="font-display font-semibold text-lg text-ink-900">Secure payment</h2>
-          </div>
-
-          {prefill && (
-            <div className="mb-5 flex items-start gap-2.5 rounded-xl bg-gold-50 border border-gold-100 px-4 py-3 text-sm text-gold-800">
-              <Sparkles className="w-4 h-4 shrink-0 mt-0.5" />
-              <p>This is a demo, no real money is used. A test card is filled in, just click Pay.</p>
-            </div>
-          )}
-
-          <form onSubmit={(e) => { e.preventDefault(); pay(); }} className="space-y-4">
-            <div>
-              <label className="label">Cardholder name</label>
-              <input value={cardName} onChange={(e) => setCardName(e.target.value)} placeholder="John Doe" className="input" required />
-            </div>
-            <div>
-              <label className="label">Card number</label>
-              <div className="relative">
-                <CreditCard className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4.5 h-4.5 text-ink-300" />
-                <input
-                  value={cardNumber}
-                  onChange={(e) => setCardNumber(e.target.value)}
-                  placeholder="4242 4242 4242 4242"
-                  className="input pl-11"
-                  required
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="label">Expiry</label>
-                <input value={expiry} onChange={(e) => setExpiry(e.target.value)} placeholder="MM/YY" className="input" required />
-              </div>
-              <div>
-                <label className="label">CVV</label>
-                <input value={cvv} onChange={(e) => setCvv(e.target.value)} placeholder="123" className="input" required />
-              </div>
-            </div>
-
-            <button type="submit" disabled={stage === 'processing'} className="btn-primary w-full text-base py-3">
-              {stage === 'processing' ? (<><Loader2 className="w-5 h-5 animate-spin" /> Processing payment…</>) : (<>Pay {formatCurrency(booking.totalCost)}</>)}
-            </button>
-          </form>
-          <p className="text-xs text-ink-400 text-center mt-3 flex items-center justify-center gap-1.5">
-            <ShieldCheck className="w-3.5 h-3.5" /> Payments are processed securely
-          </p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function OutcomeScreen({
-  booking,
-  status,
-  message,
-  onViewTrips,
-  onSearch,
-}: {
-  booking: Booking;
-  status: BookingStatus;
-  message: string;
-  onViewTrips: () => void;
-  onSearch: () => void;
-}) {
-  return (
-    <div className="min-h-screen bg-sky-50 pt-20">
-      <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="card p-8 text-center animate-scale-in">
-          <div className="grid place-items-center w-16 h-16 rounded-full bg-gold-100 text-gold-700 mx-auto mb-5">
-            <AlertCircle className="w-9 h-9" />
-          </div>
-          <h1 className="font-display font-bold text-2xl text-ink-900">
-            {status === 'cancelled' ? 'Booking cancelled' : 'Payment not confirmed'}
-          </h1>
-
-          <div className="mt-6 rounded-xl bg-sky-50 p-5 text-left">
-            <div className="flex items-center justify-between mb-3">
-              <span className="badge bg-gold-100 text-gold-700">
-                <Clock className="w-3 h-3" /> {STATUS_LABEL[status] ?? status}
-              </span>
-              <p className="text-xs text-ink-400">Booking #{booking.id}</p>
-            </div>
-            <p className="text-sm text-ink-600">{message}</p>
-            <div className="mt-3 pt-3 border-t border-sky-100 flex justify-between text-sm">
-              <span className="text-ink-500">{booking.noOfSeats} {booking.noOfSeats === 1 ? 'seat' : 'seats'}</span>
-              <span className="text-ink-500">{formatCurrency(booking.totalCost)}</span>
-            </div>
-          </div>
-
-          <div className="mt-7 flex flex-col sm:flex-row gap-3 justify-center">
-            <button onClick={onSearch} className="btn-primary">Search flights</button>
-            <button onClick={onViewTrips} className="btn-outline">View my trips</button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function SuccessScreen({ booking, isDemo, onContinue }: { booking: Booking; isDemo: boolean; onContinue: () => void }) {
-  const flight = booking.flight;
-  return (
-    <div className="min-h-screen bg-sky-50 pt-20">
-      <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="card p-8 text-center animate-scale-in">
-          <div className="grid place-items-center w-16 h-16 rounded-full bg-success-100 text-success-600 mx-auto mb-5">
-            <CheckCircle2 className="w-9 h-9" />
-          </div>
-          <h1 className="font-display font-bold text-2xl text-ink-900">Booking confirmed!</h1>
-          <p className="text-sm text-ink-500 mt-2">Your flight is booked and your seats are reserved. {isDemo ? 'A real user also gets an email now.' : 'A confirmation has been sent.'}</p>
-
-          <div className="mt-6 rounded-xl bg-sky-50 p-5 text-left">
-            <div className="flex items-center justify-between mb-3">
-              <span className="badge bg-success-100 text-success-700"><CheckCircle2 className="w-3 h-3" /> Confirmed</span>
-              <p className="text-xs text-ink-400">Booking #{booking.id}</p>
-            </div>
-            {flight && (
-              <div className="flex items-center gap-3">
-                <Plane className="w-5 h-5 text-sky-600 -rotate-45" />
-                <div className="flex-1">
-                  <p className="font-semibold text-ink-900">{flight.flightNumber} · {flight.departureAirportId} → {flight.arrivalAirportId}</p>
-                  <p className="text-xs text-ink-400">{formatDateLong(flight.departureTime)} · {formatTime(flight.departureTime)}</p>
-                </div>
-                <p className="font-display font-bold text-sky-600">{formatCurrency(booking.totalCost)}</p>
-              </div>
+        <div className="grid gap-4 max-lg:order-first">
+          <HoldTimer since={booking.createdAt} onEnd={onTimeUp} />
+          <div className="panel p-5 sm:p-6">
+            {booking.flight && (
+              <>
+                <p className="mb-4 text-base text-ink-600"><b className="font-semibold text-ink-900">{booking.flight.flightNumber}</b>, {formatDateLong(booking.flight.departureTime)}</p>
+                <Route flight={booking.flight} />
+              </>
             )}
-            <div className="mt-3 pt-3 border-t border-sky-100 flex justify-between text-sm">
-              <span className="text-ink-500">{booking.noOfSeats} {booking.noOfSeats === 1 ? 'seat' : 'seats'}</span>
-              <span className="text-ink-500">{flight ? `Gate ${flight.boardingGate || '—'}` : ''}</span>
+            <div className="mt-5 flex items-end justify-between border-t border-ink-100 pt-5">
+              <p className="text-base text-ink-600">{booking.noOfSeats} {booking.noOfSeats === 1 ? 'seat' : 'seats'}</p>
+              <p className="font-display text-4xl font-bold leading-none tabular-nums">{formatCurrency(booking.totalCost)}</p>
             </div>
-          </div>
-
-          <div className="mt-7 flex flex-col sm:flex-row gap-3 justify-center">
-            <button onClick={onContinue} className="btn-primary">View my trips</button>
-            <button onClick={() => { window.location.hash = '/search'; }} className="btn-outline">Book another flight</button>
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function Field({ label, className = '', ...input }: { label: string } & InputHTMLAttributes<HTMLInputElement>) {
+  const id = useId();
+  return (
+    <div className={className}>
+      <label htmlFor={id} className="label">{label}</label>
+      <input id={id} required autoComplete="off" className="input text-lg tabular-nums" {...input} />
     </div>
   );
 }
