@@ -1,51 +1,38 @@
-try {
-    require("dotenv").config();
-} catch (error) {
-    // no-op: rely on the ambient environment
-}
+const path = require("path");
+const dotenv = require("dotenv");
 
-const DB_HOST = process.env.DB_HOST || "localhost";
-const DB_PORT = Number(process.env.DB_PORT || 3306);
+// sequelize-cli also reads this file, so load .env here too
+dotenv.config({ path: path.resolve(__dirname, "../../.env") });
+
 const DB_NAME = process.env.DB_NAME || "flight_gateway_db";
-const DB_USER = process.env.DB_USER || "root";
-const DB_PASSWORD = process.env.DB_PASSWORD || "";
-
-// Connection pool sized for a local stack; `retry` covers the transient
-// connection failures seen while the MySQL container is still coming up.
-const pool = {
-    max: 5,
-    min: 0,
-    acquire: 30000,
-    idle: 10000
-};
-
-const retry = {
-    max: 5
-};
 
 const baseConfig = {
-    username: DB_USER,
-    password: DB_PASSWORD,
-    database: DB_NAME,
-    host: DB_HOST,
-    port: DB_PORT,
+    username: process.env.DB_USER || "root",
+    password: process.env.DB_PASSWORD || "",
+    host: process.env.DB_HOST || "localhost",
+    port: Number(process.env.DB_PORT || 3306),
     dialect: "mysql",
     logging: false,
-    pool,
-    retry
+    // Without SSL, MySQL 8 first has to send a key to encrypt the password. That is fine on
+    // localhost or inside the docker network, use DB_SSL=true for a database on the internet.
+    dialectOptions: process.env.DB_SSL === "true"
+        ? { ssl: { rejectUnauthorized: true } }
+        : { allowPublicKeyRetrieval: true },
+    pool: {
+        max: 5,
+        min: 0,
+        acquire: 30000,
+        idle: 10000
+    },
+    // try again only when the connection fails, a wrong query will fail every time
+    retry: {
+        max: 5,
+        match: [/SequelizeConnection/, /SequelizeHost/, /ECONNRESET/, /ECONNREFUSED/, /ETIMEDOUT/]
+    }
 };
 
 module.exports = {
-    development: {
-        ...baseConfig
-    },
-    // Integration and concurrency tests target a separate `_test` schema on the
-    // same server so they never clobber development data.
-    test: {
-        ...baseConfig,
-        database: `${DB_NAME}_test`
-    },
-    production: {
-        ...baseConfig
-    }
+    development: { ...baseConfig, database: DB_NAME },
+    test: { ...baseConfig, database: `${DB_NAME}_test` },
+    production: { ...baseConfig, database: DB_NAME }
 };

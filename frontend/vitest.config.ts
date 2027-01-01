@@ -14,12 +14,6 @@ export default mergeConfig(
       passWithNoTests: true,
       testTimeout: 20000,
       hookTimeout: 30000,
-      coverage: {
-        provider: 'v8',
-        reporter: ['text', 'html'],
-        include: ['src/**/*.{ts,tsx}'],
-        exclude: ['src/**/__tests__/**', 'src/test/**', 'src/vite-env.d.ts'],
-      },
     },
   })
 );

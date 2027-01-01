@@ -1,7 +1,7 @@
 {
-  "name": "base-node-project-template",
+  "name": "flight-service",
   "version": "1.0.0",
-  "description": "A basic starter boilerplate project for node",
+  "description": "Flights, airports, cities, airplanes and seats",
   "main": "index.js",
   "scripts": {
     "start": "node src/index.js",
@@ -24,7 +24,6 @@
   },
   "devDependencies": {
     "fast-check": "3.19.0",
-    "supertest": "6.3.4",
-    "vitest": "1.6.0"
+    "vitest": "^5.1.2"
   }
 }
