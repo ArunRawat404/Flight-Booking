@@ -8,15 +8,15 @@ module.exports = (sequelize, DataTypes) => {
       this.belongsTo(models.City, {
         foreignKey: "cityId",
         as: "city",
-        onDelete: "CASCADE",
+        onDelete: "RESTRICT",
       });
       this.hasMany(models.Flight, {
         foreignKey: "departureAirportId",
-        onDelete: "CASCADE",
+        onDelete: "RESTRICT",
       });
       this.hasMany(models.Flight, {
         foreignKey: "arrivalAirportId",
-        onDelete: "CASCADE",
+        onDelete: "RESTRICT",
       });
     }
   }

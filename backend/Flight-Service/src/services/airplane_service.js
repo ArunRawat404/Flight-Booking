@@ -47,7 +47,7 @@ async function destroyAirplane(id) {
         if (error.statusCode == StatusCodes.NOT_FOUND) {
             throw new AppError("The airplane you requested to delete is not present", error.statusCode);
         }
-        throw new AppError("Cannot delete data of the airplane you requested", StatusCodes.INTERNAL_SERVER_ERROR);
+        throw toAppError(error, "Cannot delete data of the airplane you requested");
     }
 }
 
