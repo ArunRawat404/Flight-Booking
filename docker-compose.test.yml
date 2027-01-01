@@ -1,0 +1,45 @@
+# Used only by tests/e2e: own empty database, emails saved to a file, limited CPU and memory
+name: flight-booking-test
+
+x-limits: &limits
+  restart: "no"
+  cpus: 0.6
+  mem_limit: 300m
+
+services:
+  mysql:
+    restart: "no"
+    cpus: 1.0
+    mem_limit: 500m
+    command: --performance-schema=OFF --innodb-buffer-pool-size=64M --skip-log-bin
+    ports: !override ["127.0.0.1:13306:3306"]
+    volumes: !override
+      - ./docker/mysql/create-databases.sh:/docker-entrypoint-initdb.d/create-databases.sh:ro
+    tmpfs: ["/var/lib/mysql"]
+
+  rabbitmq:
+    restart: "no"
+    cpus: 0.8
+    mem_limit: 256m
+    ports: !reset []
+
+  gateway:
+    <<: *limits
+    ports: !override ["127.0.0.1:15000:5000"]
+    environment:
+      RATE_LIMIT_MAX_REQUESTS: 5000
+
+  flight-service:
+    <<: *limits
+
+  booking-service:
+    <<: *limits
+
+  notification-service:
+    <<: *limits
+    environment:
+      NODE_OPTIONS: --require /mail-capture.js
+      EMAIL_RETRY_DELAY_MS: 2000
+    volumes:
+      - ./tests/e2e/mail-capture.js:/mail-capture.js:ro
+      - ./tests/e2e/captured:/captured

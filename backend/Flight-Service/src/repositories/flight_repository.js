@@ -84,7 +84,7 @@ class FlightRepository extends CrudRepository {
         return response;
     }
 
-    async updateRemainingSeats(flightId, seats, dec = true) {
+    async updateRemainingSeats(flightId, seats, dec) {
         const seatDelta = Number(seats);
         if (!Number.isInteger(seatDelta) || seatDelta < 0) {
             throw new AppError("Seats must be a non-negative integer", StatusCodes.BAD_REQUEST);

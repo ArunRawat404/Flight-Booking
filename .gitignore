@@ -5,3 +5,4 @@ coverage/
 *.log
 .vscode/
 .DS_Store
+tests/e2e/captured/
