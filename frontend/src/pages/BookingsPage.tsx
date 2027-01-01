@@ -155,6 +155,9 @@ function BookingCard({ booking, onView, onCancel }: BookingCardProps) {
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 mt-4 text-xs text-ink-500">
             <span className="flex items-center gap-1.5"><Users className="w-3.5 h-3.5" /> {booking.noOfSeats} {booking.noOfSeats === 1 ? 'seat' : 'seats'}</span>
             <span className="flex items-center gap-1.5"><Tag className="w-3.5 h-3.5" /> Gate {flight.boardingGate || '—'}</span>
+            {flight.status === 'cancelled' && (
+              <span className="text-danger-600 font-medium">This flight was cancelled by the airline</span>
+            )}
             {booking.status === 'initiated' && (
               <span className="flex items-center gap-1.5 text-gold-700 font-medium"><Clock className="w-3.5 h-3.5" /> Complete payment to confirm</span>
             )}

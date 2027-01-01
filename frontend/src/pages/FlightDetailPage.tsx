@@ -169,11 +169,12 @@ export function FlightDetailPage() {
 
           <button
             onClick={book}
-            disabled={booking || seats > flight.totalSeats}
+            disabled={booking || seats > flight.totalSeats || flight.status === 'cancelled'}
             className="btn-primary w-full mt-6 text-base py-3"
           >
             {booking ? 'Reserving your seats…' : (<>Continue to payment <ArrowRight className="w-5 h-5" /></>)}
           </button>
+          {flight.status === 'cancelled' && <p className="text-center text-sm text-danger-600 mt-3">This flight is cancelled.</p>}
           {!user && <p className="text-center text-xs text-ink-400 mt-3">You'll be asked to sign in to complete your booking.</p>}
           {seats > flight.totalSeats && <p className="text-center text-xs text-danger-600 mt-3">Not enough seats available.</p>}
         </div>

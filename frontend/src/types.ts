@@ -38,6 +38,7 @@ export interface Flight {
   arrivalAirport?: Airport;
   createdAt?: string;
   updatedAt?: string;
+  status?: 'scheduled' | 'cancelled';
 }
 
 export type BookingStatus = 'booked' | 'initiated' | 'pending' | 'cancelled';
@@ -82,4 +83,5 @@ export interface FlightQuery {
   travelers?: number;
   tripDate?: string;
   sort?: string;
+  includeCancelled?: boolean;
 }

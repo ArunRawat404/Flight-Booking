@@ -73,7 +73,7 @@ function FlightsAdmin() {
 
   const load = () => {
     setLoading(true);
-    Promise.all([api.getFlights(), api.getAirplanes(), api.getAirports()]).then(([f, a, ap]) => {
+    Promise.all([api.getFlights({ includeCancelled: true }), api.getAirplanes(), api.getAirports()]).then(([f, a, ap]) => {
       setLoading(false);
       const messages: string[] = [];
       if (f.success) setFlights(f.data);
@@ -167,19 +167,17 @@ function FlightsAdmin() {
             <table className="w-full text-sm">
               <thead className="bg-ink-50 text-ink-500 text-xs uppercase">
                 <tr>
-                  <Th>Flight</Th><Th>Route</Th><Th>Departs</Th><Th>Arrives</Th><Th>Price</Th><Th>Seats</Th>
+                  <Th>Flight</Th><Th>Route</Th><Th>Departs</Th><Th>Arrives</Th><Th>Price</Th><Th>Gate</Th><Th>Seats</Th><Th>{''}</Th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-ink-100">
                 {flights.map((f) => (
-                  <tr key={f.id} className="hover:bg-sky-50/50">
-                    <Td><span className="font-semibold text-ink-900">{f.flightNumber}</span></Td>
-                    <Td>{f.departureAirportId} → {f.arrivalAirportId}</Td>
-                    <Td>{formatTime(f.departureTime)} <span className="text-ink-400">{formatDate(f.departureTime)}</span></Td>
-                    <Td>{formatTime(f.arrivalTime)} <span className="text-ink-400">{formatDate(f.arrivalTime)}</span></Td>
-                    <Td className="font-semibold text-sky-600">{formatCurrency(f.price)}</Td>
-                    <Td>{f.totalSeats}</Td>
-                  </tr>
+                  <FlightRow
+                    key={f.id}
+                    flight={f}
+                    onChange={(changed) => setFlights((all) => all.map((x) => (x.id === f.id ? { ...x, ...changed } : x)))}
+                    onError={setError}
+                  />
                 ))}
               </tbody>
             </table>
@@ -187,6 +185,96 @@ function FlightsAdmin() {
         </div>
       )}
     </div>
+  );
+}
+
+interface FlightRowProps {
+  flight: Flight;
+  onChange: (changed: Partial<Flight>) => void;
+  onError: (message: string) => void;
+}
+
+function FlightRow({ flight, onChange, onError }: FlightRowProps) {
+  const [mode, setMode] = useState<'view' | 'edit' | 'cancel'>('view');
+  const [price, setPrice] = useState('');
+  const [gate, setGate] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const cancelled = flight.status === 'cancelled';
+  const canChange = !cancelled && new Date(flight.departureTime) > new Date();
+
+  const startEdit = () => {
+    setPrice(String(flight.price));
+    setGate(flight.boardingGate ?? '');
+    setMode('edit');
+  };
+
+  const save = async () => {
+    setSaving(true);
+    onError('');
+    const res = await api.updateFlight(flight.id, { price: Number(price), boardingGate: gate.trim() });
+    setSaving(false);
+    if (!res.success) return onError(res.message);
+    onChange({ price: res.data.price, boardingGate: res.data.boardingGate });
+    setMode('view');
+  };
+
+  const cancel = async () => {
+    setSaving(true);
+    onError('');
+    const res = await api.cancelFlight(flight.id);
+    setSaving(false);
+    setMode('view');
+    if (!res.success) return onError(res.message);
+    onChange({ status: 'cancelled' });
+  };
+
+  const action = 'font-medium hover:underline disabled:opacity-60';
+
+  return (
+    <tr className={cancelled ? 'text-ink-400' : 'hover:bg-sky-50/50'}>
+      <Td>
+        <span className={`font-semibold ${cancelled ? '' : 'text-ink-900'}`}>{flight.flightNumber}</span>
+        {cancelled && <span className="badge bg-danger-50 text-danger-600 ml-2">Cancelled</span>}
+      </Td>
+      <Td>{flight.departureAirportId} → {flight.arrivalAirportId}</Td>
+      <Td>{formatTime(flight.departureTime)} <span className="text-ink-400">{formatDate(flight.departureTime)}</span></Td>
+      <Td>{formatTime(flight.arrivalTime)} <span className="text-ink-400">{formatDate(flight.arrivalTime)}</span></Td>
+      <Td className={cancelled ? '' : 'font-semibold text-sky-600'}>
+        {mode === 'edit'
+          ? <input aria-label="Price" type="number" min="1" value={price} onChange={(e) => setPrice(e.target.value)} className="input py-1 w-24" />
+          : formatCurrency(flight.price)}
+      </Td>
+      <Td>
+        {mode === 'edit'
+          ? <input aria-label="Boarding gate" maxLength={10} value={gate} onChange={(e) => setGate(e.target.value)} className="input py-1 w-20" />
+          : flight.boardingGate || '—'}
+      </Td>
+      <Td>{flight.totalSeats}</Td>
+      <Td>
+        <div className="flex items-center justify-end gap-3 whitespace-nowrap">
+          {mode === 'view' && canChange && (
+            <>
+              <button onClick={startEdit} className={`${action} text-sky-600`}>Edit</button>
+              <button onClick={() => setMode('cancel')} className={`${action} text-danger-600`}>Cancel flight</button>
+            </>
+          )}
+          {mode === 'edit' && (
+            <>
+              <button onClick={save} disabled={saving} className={`${action} text-sky-600`}>{saving ? 'Saving…' : 'Save'}</button>
+              <button onClick={() => setMode('view')} disabled={saving} className={`${action} text-ink-500`}>Close</button>
+            </>
+          )}
+          {mode === 'cancel' && (
+            <>
+              <span className="text-ink-600">Refund all bookings?</span>
+              <button onClick={cancel} disabled={saving} className={`${action} text-danger-600`}>{saving ? 'Cancelling…' : 'Yes, cancel'}</button>
+              <button onClick={() => setMode('view')} disabled={saving} className={`${action} text-ink-500`}>Keep</button>
+            </>
+          )}
+        </div>
+      </Td>
+    </tr>
   );
 }
 

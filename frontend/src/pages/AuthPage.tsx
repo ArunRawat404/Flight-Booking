@@ -64,8 +64,8 @@ export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
                 : 'Create an account to search flights, book seats, and manage your travel — all in one place.'}
             </p>
             <div className="mt-8 flex items-center gap-6">
-              <Stat value="12+" label="Cities" />
-              <Stat value="50+" label="Daily flights" />
+              <Stat value="5 min" label="Seats held for you" />
+              <Stat value="Free" label="Cancellation" />
               <Stat value="24/7" label="Booking" />
             </div>
           </div>

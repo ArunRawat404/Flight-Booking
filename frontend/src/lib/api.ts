@@ -215,6 +215,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<ApiR
 }
 
 function matchesQuery(f: Flight, query: FlightQuery): boolean {
+  if (f.status === 'cancelled' && !query.includeCancelled) return false;
   if (query.trips) {
     const [dep, arr] = query.trips.split('-');
     if (dep && f.departureAirportId !== dep) return false;
@@ -343,6 +344,28 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(data),
     });
+  },
+
+  async updateFlight(id: number, data: { price: number; boardingGate: string }): Promise<ApiResponse<Flight>> {
+    if (isDemoMode()) {
+      await delay();
+      const f = demoFlights.find((x) => x.id === id);
+      return f ? ok(Object.assign(f, data)) : err('Flight not found');
+    }
+    return request<Flight>(`/flightsService/api/v1/flights/${id}`, { method: 'PATCH', body: JSON.stringify(data) });
+  },
+
+  async cancelFlight(id: number): Promise<ApiResponse<Flight & { cancelledBookings: number }>> {
+    if (isDemoMode()) {
+      await delay();
+      const f = demoFlights.find((x) => x.id === id);
+      if (!f) return err('Flight not found');
+      f.status = 'cancelled';
+      const active = demoBookings.filter((b) => b.flightId === id && b.status !== 'cancelled');
+      active.forEach((b) => { b.status = 'cancelled'; });
+      return ok({ ...f, cancelledBookings: active.length });
+    }
+    return request<Flight & { cancelledBookings: number }>(`/flightsService/api/v1/flights/${id}/cancel`, { method: 'POST' });
   },
 
   async getAirports(): Promise<ApiResponse<Airport[]>> {
