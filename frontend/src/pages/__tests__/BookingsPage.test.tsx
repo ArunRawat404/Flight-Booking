@@ -40,7 +40,7 @@ afterEach(() => {
 
 describe('BookingsPage', () => {
   it('cancels only after the user confirms', async () => {
-    open([booking(1, 'booked', 48)]);
+    open([{ ...booking(1, 'booked', 48), payment: { status: 'paid' } }]);
     const cancel = vi.spyOn(api, 'cancelBooking').mockResolvedValue(success({ ...booking(1, 'cancelled', 48), flight: undefined }));
 
     await userEvent.click(await screen.findByText('Cancel booking'));
@@ -50,6 +50,7 @@ describe('BookingsPage', () => {
     await waitFor(() => expect(screen.getByText('Past')).toBeTruthy());
     expect(cancel).toHaveBeenCalledWith(1);
     expect(screen.queryByText('Upcoming')).toBeNull();
+    expect(screen.getByText('Refunded')).toBeTruthy();
     expect(screen.getByText('SKY-1')).toBeTruthy();
   });
 

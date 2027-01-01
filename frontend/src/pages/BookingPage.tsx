@@ -7,6 +7,7 @@ import { formatTime, formatDate, formatDuration, durationMinutes, formatCurrency
 import { ErrorBanner, EmptyState } from '@/components/Feedback';
 import { useAuth } from '@/lib/auth';
 import { isDemoMode } from '@/lib/api';
+import { markStepDone } from '@/lib/demoSteps';
 
 type Stage = 'loading' | 'pay' | 'processing' | 'success' | 'unavailable' | 'error' | 'outcome';
 
@@ -29,17 +30,19 @@ function newIdempotencyKey(bookingId: number): string {
 export function BookingPage() {
   const route = useRoute();
   const nav = useNavigate();
-  const { user } = useAuth();
+  const { user, isDemo } = useAuth();
   const params = matchRoute('/booking/:id', route.path);
   const id = Number(params?.id ?? '0');
   const [booking, setBooking] = useState<Booking | null>(null);
   const [stage, setStage] = useState<Stage>('loading');
   const [error, setError] = useState('');
   const [outcome, setOutcome] = useState<{ status: BookingStatus; message: string } | null>(null);
-  const [cardName, setCardName] = useState('');
-  const [cardNumber, setCardNumber] = useState('');
-  const [expiry, setExpiry] = useState('');
-  const [cvv, setCvv] = useState('');
+  // demo visitors should not have to think of a card, and should never type a real one
+  const prefill = isDemo || isDemoMode();
+  const [cardName, setCardName] = useState(prefill ? 'Demo User' : '');
+  const [cardNumber, setCardNumber] = useState(prefill ? '4242 4242 4242 4242' : '');
+  const [expiry, setExpiry] = useState(prefill ? '12/30' : '');
+  const [cvv, setCvv] = useState(prefill ? '123' : '');
 
   const idempotencyKeyRef = useRef<string | null>(null);
 
@@ -114,6 +117,7 @@ export function BookingPage() {
     }
 
     idempotencyKeyRef.current = null;
+    markStepDone('book');
     setStage('success');
   };
 
@@ -158,7 +162,7 @@ export function BookingPage() {
   }
 
   if (stage === 'success' && booking && booking.status === 'booked') {
-    return <SuccessScreen booking={booking} onContinue={() => nav('/bookings')} />;
+    return <SuccessScreen booking={booking} isDemo={isDemo} onContinue={() => nav('/bookings')} />;
   }
 
   if (stage === 'outcome' && booking && outcome) {
@@ -248,10 +252,10 @@ export function BookingPage() {
             <h2 className="font-display font-semibold text-lg text-ink-900">Secure payment</h2>
           </div>
 
-          {isDemoMode() && (
+          {prefill && (
             <div className="mb-5 flex items-start gap-2.5 rounded-xl bg-gold-50 border border-gold-100 px-4 py-3 text-sm text-gold-800">
               <Sparkles className="w-4 h-4 shrink-0 mt-0.5" />
-              <p>Demo mode — no real card needed. Just click "Pay {formatCurrency(booking.totalCost)}" to confirm.</p>
+              <p>This is a demo, no real money is used. A test card is filled in, just click Pay.</p>
             </div>
           )}
 
@@ -345,7 +349,7 @@ function OutcomeScreen({
   );
 }
 
-function SuccessScreen({ booking, onContinue }: { booking: Booking; onContinue: () => void }) {
+function SuccessScreen({ booking, isDemo, onContinue }: { booking: Booking; isDemo: boolean; onContinue: () => void }) {
   const flight = booking.flight;
   return (
     <div className="min-h-screen bg-sky-50 pt-20">
@@ -355,7 +359,7 @@ function SuccessScreen({ booking, onContinue }: { booking: Booking; onContinue: 
             <CheckCircle2 className="w-9 h-9" />
           </div>
           <h1 className="font-display font-bold text-2xl text-ink-900">Booking confirmed!</h1>
-          <p className="text-sm text-ink-500 mt-2">Your flight is booked and your seats are reserved. A confirmation has been sent.</p>
+          <p className="text-sm text-ink-500 mt-2">Your flight is booked and your seats are reserved. {isDemo ? 'A real user also gets an email now.' : 'A confirmation has been sent.'}</p>
 
           <div className="mt-6 rounded-xl bg-sky-50 p-5 text-left">
             <div className="flex items-center justify-between mb-3">

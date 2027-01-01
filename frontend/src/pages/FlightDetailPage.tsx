@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Plane, Clock, Tag, Users, Building2, ArrowRight, AlertCircle, Calendar } from 'lucide-react';
-import { useRoute, useNavigate, matchRoute } from '@/lib/router';
+import { useRoute, useNavigate, matchRoute, signInPath } from '@/lib/router';
 import { api } from '@/lib/api';
 import type { Flight } from '@/types';
 import { formatTime, formatDuration, durationMinutes, formatCurrency, formatDateLong } from '@/lib/format';
 import { ErrorBanner, EmptyState } from '@/components/Feedback';
 import { useAuth } from '@/lib/auth';
+
+const MAX_SEATS = 9;
 
 export function FlightDetailPage() {
   const route = useRoute();
@@ -40,7 +42,7 @@ export function FlightDetailPage() {
 
   const book = async () => {
     if (!user) {
-      nav('/signin');
+      nav(signInPath());
       return;
     }
     if (!flight) return;
@@ -155,7 +157,7 @@ export function FlightDetailPage() {
               <div className="inline-flex items-center rounded-xl bg-sky-50 px-1.5 py-1.5">
                 <button onClick={() => setSeats((s) => Math.max(1, s - 1))} className="grid place-items-center w-9 h-9 rounded-lg bg-white text-ink-600 hover:bg-sky-100 transition font-bold shadow-sm">−</button>
                 <span className="w-12 text-center font-display font-bold text-lg text-ink-900">{seats}</span>
-                <button onClick={() => setSeats((s) => Math.min(flight.totalSeats, s + 1))} className="grid place-items-center w-9 h-9 rounded-lg bg-white text-ink-600 hover:bg-sky-100 transition font-bold shadow-sm">+</button>
+                <button onClick={() => setSeats((s) => Math.min(flight.totalSeats, MAX_SEATS, s + 1))} className="grid place-items-center w-9 h-9 rounded-lg bg-white text-ink-600 hover:bg-sky-100 transition font-bold shadow-sm">+</button>
               </div>
               <p className="text-xs text-ink-400 mt-2">{flight.totalSeats} seats available on this flight</p>
             </div>
@@ -175,7 +177,7 @@ export function FlightDetailPage() {
             {booking ? 'Reserving your seats…' : (<>Continue to payment <ArrowRight className="w-5 h-5" /></>)}
           </button>
           {flight.status === 'cancelled' && <p className="text-center text-sm text-danger-600 mt-3">This flight is cancelled.</p>}
-          {!user && <p className="text-center text-xs text-ink-400 mt-3">You'll be asked to sign in to complete your booking.</p>}
+          {!user && <p className="text-center text-xs text-ink-400 mt-3">You can continue with the demo account, no sign up needed.</p>}
           {seats > flight.totalSeats && <p className="text-center text-xs text-danger-600 mt-3">Not enough seats available.</p>}
         </div>
       </div>

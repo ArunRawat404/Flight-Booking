@@ -1,19 +1,24 @@
 import { useState } from 'react';
 import { Plane, Mail, Lock, ArrowRight, Sparkles } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
-import { useNavigate } from '@/lib/router';
+import { useNavigate, useRoute } from '@/lib/router';
+import { TryDemoButton } from '@/components/TryDemoButton';
 import { isDemoMode } from '@/lib/api';
 import { ErrorBanner } from '@/components/Feedback';
 
 export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
   const { signIn, signUp } = useAuth();
   const nav = useNavigate();
+  const route = useRoute();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
   const isSignIn = mode === 'signin';
+  // only pages of this site, never another address
+  const requested = route.query.get('next') ?? '';
+  const next = requested.startsWith('/') ? requested : '/search';
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -23,7 +28,7 @@ export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
     const res = await fn(email, password);
     setLoading(false);
     if (res.success) {
-      nav('/search');
+      nav(next);
     } else {
       setError(res.error ?? 'Something went wrong');
     }
@@ -70,7 +75,7 @@ export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
             </div>
           </div>
 
-          <p className="text-xs text-white/40">Connected to your Airline Booking microservice backend.</p>
+          <p className="text-xs text-white/40">Built with Node.js microservices, React, MySQL and RabbitMQ.</p>
         </div>
       </div>
 
@@ -89,6 +94,15 @@ export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
             <p className="text-sm text-ink-500 mt-1.5">
               {isSignIn ? "Enter your details to access your account." : "Start booking flights in just a minute."}
             </p>
+
+            <div className="mt-5 rounded-xl bg-sky-50 border border-sky-100 p-4">
+              <p className="text-sm font-semibold text-ink-900">Just looking around?</p>
+              <p className="text-xs text-ink-500 mt-0.5 mb-3">Get a ready account in one click, no email needed. You can try all features.</p>
+              <TryDemoButton next={next} className="btn-primary w-full" />
+            </div>
+            <div className="mt-5 flex items-center gap-3 text-xs text-ink-400">
+              <span className="h-px flex-1 bg-ink-100" />or {isSignIn ? 'sign in' : 'sign up'} with email<span className="h-px flex-1 bg-ink-100" />
+            </div>
 
             {isDemoMode() && (
               <div className="mt-5 flex items-start gap-2.5 rounded-xl bg-gold-50 border border-gold-100 px-4 py-3 text-sm text-gold-800">
@@ -139,7 +153,7 @@ export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
 
             <p className="text-sm text-center text-ink-500 mt-6">
               {isSignIn ? "Don't have an account? " : 'Already have an account? '}
-              <button onClick={() => nav(isSignIn ? '/signup' : '/signin')} className="font-semibold text-sky-600 hover:text-sky-700">
+              <button onClick={() => nav(`${isSignIn ? '/signup' : '/signin'}?next=${encodeURIComponent(next)}`)} className="font-semibold text-sky-600 hover:text-sky-700">
                 {isSignIn ? 'Sign up' : 'Sign in'}
               </button>
             </p>

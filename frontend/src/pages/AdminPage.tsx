@@ -3,13 +3,14 @@ import { Plane, Building2, MapPin, UserCog, Plus, Trash2, Loader2, CheckCircle2,
 import { api } from '@/lib/api';
 import type { Flight, Airplane, Airport, City } from '@/types';
 import { useAuth } from '@/lib/auth';
+import { markStepDone } from '@/lib/demoSteps';
 import { ErrorBanner } from '@/components/Feedback';
 import { formatCurrency, formatTime, formatDate } from '@/lib/format';
 
 type Tab = 'flights' | 'airplanes' | 'airports' | 'cities' | 'roles';
 
 export function AdminPage() {
-  const { user, hasRole } = useAuth();
+  const { user, hasRole, isDemo } = useAuth();
   const [tab, setTab] = useState<Tab>('flights');
 
   if (!user || (!hasRole('admin') && !hasRole('flight_company'))) {
@@ -31,7 +32,7 @@ export function AdminPage() {
     { key: 'airplanes', label: 'Aircraft', icon: <Plane className="w-4 h-4" /> },
     { key: 'airports', label: 'Airports', icon: <Building2 className="w-4 h-4" /> },
     { key: 'cities', label: 'Cities', icon: <MapPin className="w-4 h-4" /> },
-    { key: 'roles', label: 'Roles', icon: <UserCog className="w-4 h-4" /> },
+    ...(hasRole('admin') ? [{ key: 'roles' as const, label: 'Roles', icon: <UserCog className="w-4 h-4" /> }] : []),
   ];
 
   return (
@@ -52,6 +53,14 @@ export function AdminPage() {
           ))}
         </div>
 
+        {isDemo && (
+          <p className="mb-5 rounded-xl bg-gold-50 border border-gold-100 px-4 py-3 text-sm text-gold-800">
+            {tab === 'flights'
+              ? 'Your own flights are on top. Add, edit or cancel them, only you can see them.'
+              : 'This is view only in the demo, because all visitors share it.'}
+          </p>
+        )}
+
         {tab === 'flights' && <FlightsAdmin />}
         {tab === 'airplanes' && <AirplanesAdmin />}
         {tab === 'airports' && <AirportsAdmin />}
@@ -62,7 +71,11 @@ export function AdminPage() {
   );
 }
 
+const ROWS_AT_ONCE = 20;
+
 function FlightsAdmin() {
+  const { user, isDemo } = useAuth();
+  const [shown, setShown] = useState(ROWS_AT_ONCE);
   const [flights, setFlights] = useState<Flight[]>([]);
   const [airplanes, setAirplanes] = useState<Airplane[]>([]);
   const [airports, setAirports] = useState<Airport[]>([]);
@@ -93,6 +106,10 @@ function FlightsAdmin() {
     departureTime: '', arrivalTime: '', price: '', boardingGate: '', totalSeats: '',
   });
 
+  const isOwn = (f: Flight) => isDemo && f.demoUserId === user?.id;
+  const sorted = [...flights].sort((a, b) =>
+    Number(isOwn(b)) - Number(isOwn(a)) || new Date(a.departureTime).getTime() - new Date(b.departureTime).getTime());
+
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
@@ -107,6 +124,7 @@ function FlightsAdmin() {
     });
     setSaving(false);
     if (res.success) {
+      markStepDone('admin');
       setShowForm(false);
       setForm({ flightNumber: '', airplaneId: '', departureAirportId: '', arrivalAirportId: '', departureTime: '', arrivalTime: '', price: '', boardingGate: '', totalSeats: '' });
       load();
@@ -171,10 +189,12 @@ function FlightsAdmin() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-ink-100">
-                {flights.map((f) => (
+                {sorted.slice(0, shown).map((f) => (
                   <FlightRow
                     key={f.id}
                     flight={f}
+                    isOwn={isOwn(f)}
+                    readOnly={isDemo && !isOwn(f)}
                     onChange={(changed) => setFlights((all) => all.map((x) => (x.id === f.id ? { ...x, ...changed } : x)))}
                     onError={setError}
                   />
@@ -182,6 +202,11 @@ function FlightsAdmin() {
               </tbody>
             </table>
           </div>
+          {shown < sorted.length && (
+            <button onClick={() => setShown((n) => n + ROWS_AT_ONCE)} className="w-full py-3 border-t border-ink-100 text-sm font-medium text-sky-600 hover:bg-sky-50 transition">
+              Show more ({sorted.length - shown} left)
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -190,18 +215,20 @@ function FlightsAdmin() {
 
 interface FlightRowProps {
   flight: Flight;
+  isOwn: boolean;
+  readOnly: boolean;
   onChange: (changed: Partial<Flight>) => void;
   onError: (message: string) => void;
 }
 
-function FlightRow({ flight, onChange, onError }: FlightRowProps) {
+function FlightRow({ flight, isOwn, readOnly, onChange, onError }: FlightRowProps) {
   const [mode, setMode] = useState<'view' | 'edit' | 'cancel'>('view');
   const [price, setPrice] = useState('');
   const [gate, setGate] = useState('');
   const [saving, setSaving] = useState(false);
 
   const cancelled = flight.status === 'cancelled';
-  const canChange = !cancelled && new Date(flight.departureTime) > new Date();
+  const canChange = !readOnly && !cancelled && new Date(flight.departureTime) > new Date();
 
   const startEdit = () => {
     setPrice(String(flight.price));
@@ -215,6 +242,7 @@ function FlightRow({ flight, onChange, onError }: FlightRowProps) {
     const res = await api.updateFlight(flight.id, { price: Number(price), boardingGate: gate.trim() });
     setSaving(false);
     if (!res.success) return onError(res.message);
+    markStepDone('admin');
     onChange({ price: res.data.price, boardingGate: res.data.boardingGate });
     setMode('view');
   };
@@ -226,6 +254,7 @@ function FlightRow({ flight, onChange, onError }: FlightRowProps) {
     setSaving(false);
     setMode('view');
     if (!res.success) return onError(res.message);
+    markStepDone('admin');
     onChange({ status: 'cancelled' });
   };
 
@@ -235,6 +264,7 @@ function FlightRow({ flight, onChange, onError }: FlightRowProps) {
     <tr className={cancelled ? 'text-ink-400' : 'hover:bg-sky-50/50'}>
       <Td>
         <span className={`font-semibold ${cancelled ? '' : 'text-ink-900'}`}>{flight.flightNumber}</span>
+        {isOwn && !cancelled && <span className="badge bg-success-100 text-success-700 ml-2">Yours</span>}
         {cancelled && <span className="badge bg-danger-50 text-danger-600 ml-2">Cancelled</span>}
       </Td>
       <Td>{flight.departureAirportId} → {flight.arrivalAirportId}</Td>
@@ -411,6 +441,7 @@ function AirportsAdmin() {
 }
 
 function CitiesAdmin() {
+  const { isDemo } = useAuth();
   const [items, setItems] = useState<City[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -448,9 +479,11 @@ function CitiesAdmin() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <p className="text-sm text-ink-500">{items.length} cities</p>
-        <button onClick={() => setShowForm((s) => !s)} className="btn-primary text-sm">
-          {showForm ? <><X className="w-4 h-4" /> Close</> : <><Plus className="w-4 h-4" /> Add city</>}
-        </button>
+        {!isDemo && (
+          <button onClick={() => setShowForm((s) => !s)} className="btn-primary text-sm">
+            {showForm ? <><X className="w-4 h-4" /> Close</> : <><Plus className="w-4 h-4" /> Add city</>}
+          </button>
+        )}
       </div>
       {error && <ErrorBanner message={error} />}
       {showForm && (
@@ -468,12 +501,14 @@ function CitiesAdmin() {
       ) : (
         <div className="flex flex-wrap gap-2">
           {items.map((c) => (
-            <div key={c.id} className="flex items-center gap-2 bg-white border border-ink-100 rounded-xl pl-4 pr-1.5 py-2">
+            <div key={c.id} className={`flex items-center gap-2 bg-white border border-ink-100 rounded-xl pl-4 py-2 ${isDemo ? 'pr-4' : 'pr-1.5'}`}>
               <MapPin className="w-4 h-4 text-sky-500" />
               <span className="text-sm font-medium text-ink-800">{c.name}</span>
-              <button onClick={() => remove(c.id)} className="grid place-items-center w-7 h-7 rounded-lg text-ink-400 hover:text-danger-600 hover:bg-danger-50 transition">
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
+              {!isDemo && (
+                <button onClick={() => remove(c.id)} aria-label="Delete" className="grid place-items-center w-7 h-7 rounded-lg text-ink-400 hover:text-danger-600 hover:bg-danger-50 transition">
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -542,13 +577,16 @@ function AdminList({ title, count, loading, showForm, onToggle, form, headers, r
   ids: number[];
   onDelete: (id: number) => void; emptyText: string; error?: string;
 }) {
+  const { isDemo } = useAuth();
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <p className="text-sm text-ink-500">{count} {title.toLowerCase()}</p>
-        <button onClick={onToggle} className="btn-primary text-sm">
-          {showForm ? <><X className="w-4 h-4" /> Close</> : <><Plus className="w-4 h-4" /> Add</>}
-        </button>
+        {!isDemo && (
+          <button onClick={onToggle} className="btn-primary text-sm">
+            {showForm ? <><X className="w-4 h-4" /> Close</> : <><Plus className="w-4 h-4" /> Add</>}
+          </button>
+        )}
       </div>
       {error && <ErrorBanner message={error} />}
       {showForm && <div className="card p-6 animate-fade-down">{form}</div>}
@@ -561,16 +599,17 @@ function AdminList({ title, count, loading, showForm, onToggle, form, headers, r
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-ink-50 text-ink-500 text-xs uppercase">
-                <tr>{headers.map((h) => <Th key={h}>{h}</Th>)}<Th>Actions</Th></tr>
+                <tr>{headers.map((h) => <Th key={h}>{h}</Th>)}{!isDemo && <Th>Actions</Th>}</tr>
               </thead>
               <tbody className="divide-y divide-ink-100">
                 {rows.map((row, i) => (
                   <tr key={ids[i] ?? i} className="hover:bg-sky-50/50">
                     {row.map((cell, j) => <Td key={j}>{cell}</Td>)}
-                    <Td>
-                      {}
-                      <button onClick={() => onDelete(ids[i])} className="text-ink-400 hover:text-danger-600 transition"><Trash2 className="w-4 h-4" /></button>
-                    </Td>
+                    {!isDemo && (
+                      <Td>
+                        <button onClick={() => onDelete(ids[i])} aria-label="Delete" className="text-ink-400 hover:text-danger-600 transition"><Trash2 className="w-4 h-4" /></button>
+                      </Td>
+                    )}
                   </tr>
                 ))}
               </tbody>

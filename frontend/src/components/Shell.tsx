@@ -3,9 +3,12 @@ import { Plane, Menu, X, LogOut, Ticket, Settings, ChevronDown } from 'lucide-re
 import { useAuth } from '@/lib/auth';
 import { useRoute, useNavigate, matchRoute } from '@/lib/router';
 import { isDemoMode } from '@/lib/api';
+import { TryDemoButton } from '@/components/TryDemoButton';
+
+const GITHUB_URL = 'https://github.com/ArunRawat404/Flight-Booking';
 
 export function Header() {
-  const { user, signOut, hasRole } = useAuth();
+  const { user, signOut, hasRole, isDemo } = useAuth();
   const route = useRoute();
   const nav = useNavigate();
   const [scrolled, setScrolled] = useState(false);
@@ -29,7 +32,8 @@ export function Header() {
     { label: 'Flights', path: '/search', match: '/search' },
     { label: 'My Trips', path: '/bookings', match: '/bookings' },
   ];
-  if (hasRole('admin')) {
+  const canManage = hasRole('admin') || hasRole('flight_company');
+  if (canManage) {
     links.push({ label: 'Admin', path: '/admin', match: '/admin' });
   }
 
@@ -67,7 +71,8 @@ export function Header() {
             {!user ? (
               <>
                 <button onClick={() => nav('/signin')} className={linkClass(false)}>Sign In</button>
-                <button onClick={() => nav('/signup')} className="btn-primary text-sm">Sign Up</button>
+                <button onClick={() => nav('/signup')} className={linkClass(false)}>Sign Up</button>
+                <TryDemoButton className="btn-primary text-sm" />
               </>
             ) : (
               <div className="relative">
@@ -86,10 +91,10 @@ export function Header() {
                     <div className="absolute right-0 mt-2 w-56 card p-1.5 z-50 animate-scale-in origin-top-right">
                       <div className="px-3 py-2 border-b border-ink-100 mb-1">
                         <p className="text-xs text-ink-400">Signed in as</p>
-                        <p className="text-sm font-medium text-ink-800 truncate">{user.email}</p>
+                        <p className="text-sm font-medium text-ink-800 truncate">{isDemo ? 'Demo account' : user.email}</p>
                       </div>
                       <MenuItem icon={<Ticket className="w-4 h-4" />} label="My Trips" onClick={() => { setMenuOpen(false); nav('/bookings'); }} />
-                      {hasRole('admin') && <MenuItem icon={<Settings className="w-4 h-4" />} label="Admin Console" onClick={() => { setMenuOpen(false); nav('/admin'); }} />}
+                      {canManage && <MenuItem icon={<Settings className="w-4 h-4" />} label="Admin Console" onClick={() => { setMenuOpen(false); nav('/admin'); }} />}
                       <div className="h-px bg-ink-100 my-1" />
                       <MenuItem icon={<LogOut className="w-4 h-4" />} label="Sign Out" onClick={() => { setMenuOpen(false); signOut(); nav('/'); }} danger />
                     </div>
@@ -114,13 +119,16 @@ export function Header() {
           ))}
           <div className="h-px bg-ink-100 my-2" />
           {!user ? (
+            <>
             <div className="flex gap-2 px-3">
               <button onClick={() => { setMobileOpen(false); nav('/signin'); }} className="btn-outline flex-1 text-sm">Sign In</button>
-              <button onClick={() => { setMobileOpen(false); nav('/signup'); }} className="btn-primary flex-1 text-sm">Sign Up</button>
+              <button onClick={() => { setMobileOpen(false); nav('/signup'); }} className="btn-outline flex-1 text-sm">Sign Up</button>
             </div>
+            <div className="px-3 pt-2"><TryDemoButton className="btn-primary w-full text-sm" /></div>
+            </>
           ) : (
             <>
-              <div className="px-3 py-2 text-sm text-ink-500">{user.email}</div>
+              <div className="px-3 py-2 text-sm text-ink-500">{isDemo ? 'Demo account' : user.email}</div>
               <button onClick={() => { setMobileOpen(false); signOut(); nav('/'); }} className="block w-full text-left px-3 py-2.5 rounded-lg text-danger-600 hover:bg-danger-50 font-medium">
                 Sign Out
               </button>
@@ -160,8 +168,11 @@ export function Footer() {
             <p className="text-sm text-ink-300 leading-relaxed">Your gateway to the skies. Search, book, and fly with confidence.</p>
           </div>
           <FooterCol title="Explore" links={[{ label: 'Search Flights', onClick: () => nav('/search') }, { label: 'My Trips', onClick: () => nav('/bookings') }]} />
-          <FooterCol title="Company" links={[{ label: 'About', onClick: () => nav('/') }, { label: 'Settings', onClick: () => nav('/settings') }]} />
-          <FooterCol title="Support" links={[{ label: 'Help Center', onClick: () => nav('/settings') }, { label: 'Contact', onClick: () => nav('/settings') }]} />
+          <FooterCol title="Project" links={[
+            { label: 'Source code', onClick: () => window.open(GITHUB_URL, '_blank', 'noopener') },
+            { label: 'How it works', onClick: () => window.open(`${GITHUB_URL}#how-it-works`, '_blank', 'noopener') },
+            ...(isDemoMode() ? [{ label: 'Settings', onClick: () => nav('/settings') }] : []),
+          ]} />
         </div>
         <div className="mt-10 pt-6 border-t border-ink-800 flex flex-col sm:flex-row justify-between items-center gap-3">
           <p className="text-xs text-ink-400">© {new Date().getFullYear()} SkyHaven. Built for the Flight Booking microservice backend.</p>

@@ -49,3 +49,9 @@ export function matchRoute(pattern: string, path: string): Record<string, string
   }
   return params;
 }
+
+/** Sign in page which comes back to the page the user is on now. */
+export function signInPath(): string {
+  const current = window.location.hash.replace(/^#/, '') || '/';
+  return `/signin?next=${encodeURIComponent(current)}`;
+}

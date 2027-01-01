@@ -38,8 +38,17 @@ export function formatCurrency(n: number): string {
   return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n);
 }
 
+/** yyyy-mm-dd in the timezone of the user. toISOString gives yesterday until 5:30 in the morning in India. */
+function dateISO(date: Date): string {
+  return date.toLocaleDateString('en-CA');
+}
+
 export function todayISO(): string {
-  return new Date().toISOString().split('T')[0];
+  return dateISO(new Date());
+}
+
+export function tomorrowISO(): string {
+  return dateISO(new Date(Date.now() + 24 * 60 * 60 * 1000));
 }
 
 export function isTodayOrFuture(iso: string): boolean {

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Ticket, Plane, ArrowRight, Clock, Tag, Users, AlertCircle } from 'lucide-react';
 import { useNavigate } from '@/lib/router';
 import { api } from '@/lib/api';
+import { markStepDone } from '@/lib/demoSteps';
 import type { Booking } from '@/types';
 import { useAuth } from '@/lib/auth';
 import { formatTime, formatDuration, durationMinutes, formatCurrency, formatDateLong, bookingStatusColor } from '@/lib/format';
@@ -40,7 +41,8 @@ export function BookingsPage() {
   const cancel = async (id: number): Promise<string | null> => {
     const res = await api.cancelBooking(id);
     if (!res.success) return res.message;
-    setBookings((all) => all.map((b) => (b.id === id ? { ...b, status: res.data.status } : b)));
+    markStepDone('cancel');
+    setBookings((all) => all.map((b) => (b.id === id ? { ...b, status: res.data.status, payment: b.payment && { status: 'refunded' } } : b)));
     return null;
   };
 
@@ -113,6 +115,7 @@ interface BookingCardProps {
 function BookingCard({ booking, onView, onCancel }: BookingCardProps) {
   const flight = booking.flight;
   const status = bookingStatusColor(booking.status);
+  const refunded = booking.payment?.status === 'refunded';
   const dur = flight ? durationMinutes(flight.departureTime, flight.arrivalTime) : 0;
 
   return (
@@ -132,7 +135,10 @@ function BookingCard({ booking, onView, onCancel }: BookingCardProps) {
               <p className="font-semibold text-ink-900">{flight.flightNumber}</p>
               <p className="text-xs text-ink-400">{formatDateLong(flight.departureTime)}</p>
             </div>
-            <p className="font-display font-bold text-sky-600 text-lg">{formatCurrency(booking.totalCost)}</p>
+            <div className="text-right">
+              <p className={`font-display font-bold text-lg ${refunded ? 'text-ink-400 line-through' : 'text-sky-600'}`}>{formatCurrency(booking.totalCost)}</p>
+              {refunded && <p className="text-xs font-semibold text-success-600">Refunded</p>}
+            </div>
           </div>
 
           <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 py-4 border-y border-ink-100">

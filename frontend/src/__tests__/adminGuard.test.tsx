@@ -45,7 +45,7 @@ describe('Admin route guard', () => {
   it('redirects to signin when no session is restored', async () => {
     render(<App />);
 
-    await waitFor(() => expect(window.location.hash).toBe('#/signin'));
+    await waitFor(() => expect(window.location.hash).toBe('#/signin?next=%2Fadmin'));
   });
 
   it('redirects a session whose roles value is not an array', async () => {
@@ -59,6 +59,6 @@ describe('Admin route guard', () => {
 
     // `isRestorableSession` rejects a non-array `roles`, so there is no session
     // at all and signin is the useful destination.
-    await waitFor(() => expect(window.location.hash).toBe('#/signin'));
+    await waitFor(() => expect(window.location.hash).toBe('#/signin?next=%2Fadmin'));
   });
 });

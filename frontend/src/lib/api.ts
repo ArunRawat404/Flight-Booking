@@ -22,6 +22,8 @@ const API_KEY = 'skyhaven_api_base';
 const TOKEN_KEY = 'skyhaven_token';
 const USER_KEY = 'skyhaven_user';
 
+export const SESSION_ENDED = 'skyhaven-session-ended';
+
 export type ApiBaseSource = 'override' | 'env' | 'none';
 
 type AuthResponseData = AuthUser & { token: string };
@@ -181,6 +183,13 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<ApiR
     return err(unreachableMessage(base));
   }
 
+  // The login is over or the demo account was removed, so do not keep showing the user as logged in
+  if (res.status === 401 && token) {
+    setToken(null);
+    setStoredUser(null);
+    window.dispatchEvent(new Event(SESSION_ENDED));
+  }
+
   let body: unknown;
   try {
     body = await res.json();
@@ -288,6 +297,19 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     });
+    if (!res.success) return res;
+    return { ...res, data: persistIdentity(res.data) };
+  },
+
+  /** Opens a temporary account, so visitors can try everything without sign up. */
+  async startDemo(): Promise<ApiResponse<AuthUser>> {
+    if (isDemoMode()) {
+      await delay();
+      setToken(demoToken);
+      setStoredUser(demoUser);
+      return ok(demoUser);
+    }
+    const res = await request<AuthResponseData>('/api/v1/user/demo', { method: 'POST' });
     if (!res.success) return res;
     return { ...res, data: persistIdentity(res.data) };
   },

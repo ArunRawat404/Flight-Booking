@@ -7,7 +7,9 @@ import {
   isDemoMode,
   setToken,
   setStoredUser,
+  SESSION_ENDED,
 } from '@/lib/api';
+import { resetDemoSteps } from '@/lib/demoSteps';
 import { demoUser, demoToken } from '@/lib/demoData';
 
 interface AuthContextValue {
@@ -15,7 +17,10 @@ interface AuthContextValue {
   loading: boolean;
   signIn: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
   signUp: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  startDemo: () => Promise<{ success: boolean; error?: string }>;
   signOut: () => void;
+  /** True for a visitor who uses a temporary account without sign up. */
+  isDemo: boolean;
   hasRole: (role: string) => boolean;
 }
 
@@ -69,6 +74,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setUser(restoreSession());
     setLoading(false);
+
+    const onSessionEnded = () => setUser(null);
+    window.addEventListener(SESSION_ENDED, onSessionEnded);
+    return () => window.removeEventListener(SESSION_ENDED, onSessionEnded);
   }, []);
 
   const signIn: AuthContextValue['signIn'] = async (email, password) => {
@@ -89,6 +98,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { success: false, error: res.message };
   };
 
+  const startDemo: AuthContextValue['startDemo'] = async () => {
+    const res = await api.startDemo();
+    if (res.success) {
+      resetDemoSteps();
+      setUser(res.data);
+      return { success: true };
+    }
+    return { success: false, error: res.message };
+  };
+
   const signOut = () => {
     api.signout();
     setUser(null);
@@ -100,7 +119,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, signIn, signUp, signOut, hasRole }}>
+    <AuthContext.Provider value={{ user, loading, signIn, signUp, startDemo, signOut, hasRole, isDemo: hasRole('demo') }}>
       {children}
     </AuthContext.Provider>
   );

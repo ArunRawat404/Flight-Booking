@@ -1,7 +1,8 @@
 import { AuthProvider, useAuth } from '@/lib/auth';
-import { useRoute, useNavigate, matchRoute } from '@/lib/router';
+import { useRoute, useNavigate, matchRoute, signInPath } from '@/lib/router';
 import { Header, Footer } from '@/components/Shell';
 import { DemoBanner } from '@/components/DemoBanner';
+import { DemoGuide } from '@/components/DemoGuide';
 import { HomePage } from '@/pages/HomePage';
 import { SearchPage } from '@/pages/SearchPage';
 import { FlightDetailPage } from '@/pages/FlightDetailPage';
@@ -62,6 +63,7 @@ function Router() {
       <Header />
       <main className="flex-1">{page}</main>
       <Footer />
+      <DemoGuide />
     </div>
   );
 }
@@ -77,7 +79,7 @@ function SessionLoading() {
 function RequireAuth({ user, loading, children }: { user: ReturnType<typeof useAuth>['user']; loading: boolean; children: ReactNode }) {
   const nav = useNavigate();
   useEffect(() => {
-    if (!loading && !user) nav('/signin');
+    if (!loading && !user) nav(signInPath());
   }, [user, loading, nav]);
 
   if (loading) return <SessionLoading />;
@@ -88,11 +90,11 @@ function RequireAuth({ user, loading, children }: { user: ReturnType<typeof useA
 function RequireAdmin({ children }: { children: ReactNode }) {
   const { user, loading, hasRole } = useAuth();
   const nav = useNavigate();
-  const isAdmin = hasRole('admin');
+  const isAdmin = hasRole('admin') || hasRole('flight_company');
 
   useEffect(() => {
     if (loading) return;
-    if (!user) nav('/signin');
+    if (!user) nav(signInPath());
     else if (!isAdmin) nav('/');
   }, [user, loading, isAdmin, nav]);
 

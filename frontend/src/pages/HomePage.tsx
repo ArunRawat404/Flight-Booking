@@ -3,14 +3,17 @@ import { Plane, ArrowLeftRight, MapPin, Calendar, Users, Search, Sparkles, Shiel
 import { useNavigate } from '@/lib/router';
 import { api } from '@/lib/api';
 import type { Airport } from '@/types';
-import { todayISO } from '@/lib/format';
+import { todayISO, tomorrowISO } from '@/lib/format';
+import { useAuth } from '@/lib/auth';
+import { TryDemoButton } from '@/components/TryDemoButton';
 
 export function HomePage() {
   const nav = useNavigate();
+  const { user, loading } = useAuth();
   const [airports, setAirports] = useState<Airport[]>([]);
   const [from, setFrom] = useState('BLR');
   const [to, setTo] = useState('DEL');
-  const [date, setDate] = useState(todayISO());
+  const [date, setDate] = useState(tomorrowISO());
   const [travelers, setTravelers] = useState(1);
   const [submitting, setSubmitting] = useState(false);
 
@@ -51,14 +54,22 @@ export function HomePage() {
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-28 pb-16 w-full">
           <div className="max-w-2xl">
             <span className="inline-flex items-center gap-2 rounded-full bg-white/10 border border-white/15 px-3.5 py-1.5 text-xs font-medium text-white/90 backdrop-blur animate-fade-down">
-              <Sparkles className="w-3.5 h-3.5 text-gold-300" /> Powered by your microservice backend
+              <Sparkles className="w-3.5 h-3.5 text-gold-300" /> Node.js microservices, React, MySQL and RabbitMQ
             </span>
             <h1 className="mt-6 font-display font-bold text-4xl sm:text-5xl lg:text-6xl text-white leading-[1.1] animate-fade-up">
               The whole sky,<br /><span className="text-sky-400">one search away.</span>
             </h1>
             <p className="mt-5 text-lg text-white/70 max-w-xl leading-relaxed animate-fade-up" style={{ animationDelay: '60ms' }}>
-              Compare flights across cities, pick your seats, and book in seconds. SkyHaven connects directly to your airline booking system.
+              Search flights, hold your seats for 5 minutes, pay, and cancel any time before take off.
             </p>
+            {!loading && !user && (
+              <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 animate-fade-up" style={{ animationDelay: '90ms' }}>
+                <div>
+                  <TryDemoButton label="Try the demo, no sign up" className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 font-semibold text-ink-900 hover:bg-sky-50 transition disabled:opacity-70" errorClassName="text-danger-100" />
+                </div>
+                <p className="text-sm text-white/60">Booking, payment, cancellation and the admin page</p>
+              </div>
+            )}
           </div>
 
           {/* Search widget */}

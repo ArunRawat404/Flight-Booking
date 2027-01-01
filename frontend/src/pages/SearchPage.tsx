@@ -5,7 +5,7 @@ import { api } from '@/lib/api';
 import type { Flight, Airport, FlightQuery } from '@/types';
 import { FlightCard, FlightCardSkeleton } from '@/components/FlightCard';
 import { ErrorBanner, EmptyState } from '@/components/Feedback';
-import { todayISO, formatCurrency } from '@/lib/format';
+import { tomorrowISO, formatCurrency } from '@/lib/format';
 
 type SortKey = 'price_ASC' | 'price_DESC' | 'departureTime_ASC';
 
@@ -14,7 +14,7 @@ export function SearchPage() {
   const nav = useNavigate();
   const from = route.query.get('from') ?? 'BLR';
   const to = route.query.get('to') ?? 'DEL';
-  const date = route.query.get('date') ?? todayISO();
+  const date = route.query.get('date') ?? tomorrowISO();
   const travelers = Number(route.query.get('travelers') ?? '1');
 
   const [flights, setFlights] = useState<Flight[]>([]);

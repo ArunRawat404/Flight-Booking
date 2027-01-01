@@ -39,6 +39,8 @@ export interface Flight {
   createdAt?: string;
   updatedAt?: string;
   status?: 'scheduled' | 'cancelled';
+  /** Set for a flight added by a demo user, only that user can see it. */
+  demoUserId?: number | null;
 }
 
 export type BookingStatus = 'booked' | 'initiated' | 'pending' | 'cancelled';
@@ -53,6 +55,8 @@ export interface Booking {
   createdAt?: string;
   updatedAt?: string;
   flight?: Flight;
+  /** Null when the booking was never paid. */
+  payment?: { status: 'paid' | 'refunded' } | null;
 }
 
 export interface AuthUser {
