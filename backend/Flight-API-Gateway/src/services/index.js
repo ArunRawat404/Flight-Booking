@@ -1,3 +1,4 @@
 module.exports = {
-    UserService: require("./user_service")
+    UserService: require("./user_service"),
+    DemoService: require("./demo_service")
 }

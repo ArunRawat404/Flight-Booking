@@ -12,9 +12,9 @@ async function callFlightService(method, path, data) {
     try {
         const response = await axios({
             method: method,
-            url: `${ServerConfig.FLIGHT_SERVICE}/api/v1/flights/${path}`,
+            url: `${ServerConfig.FLIGHT_SERVICE}/api/v1/${path}`,
             data: data,
-            headers: { "x-internal-token": ServerConfig.INTERNAL_API_KEY },
+            headers: { "x-internal-token": ServerConfig.INTERNAL_API_KEY, "x-service-call": "true" },
             timeout: ServerConfig.FLIGHT_SERVICE_TIMEOUT_MS
         });
         return response.data.data;
@@ -27,24 +27,29 @@ async function callFlightService(method, path, data) {
                 status
             );
         }
-        Logger.error(`Flight service call ${method} /flights/${path} failed: ${error.code || error.message}`);
+        Logger.error(`Flight service call ${method} /${path} failed: ${error.code || error.message}`);
         throw new AppError("Flight service is not available right now, please try again", StatusCodes.SERVICE_UNAVAILABLE);
     }
 }
 
 async function getFlight(flightId) {
-    return callFlightService("GET", flightId);
+    return callFlightService("GET", `flights/${flightId}`);
 }
 
 async function reserveSeats(flightId, seats) {
-    return callFlightService("PATCH", `${flightId}/seats`, { seats: seats, dec: RESERVE_SEATS });
+    return callFlightService("PATCH", `flights/${flightId}/seats`, { seats: seats, dec: RESERVE_SEATS });
 }
 
 async function releaseSeats(flightId, seats) {
-    return callFlightService("PATCH", `${flightId}/seats`, { seats: seats, dec: RELEASE_SEATS });
+    return callFlightService("PATCH", `flights/${flightId}/seats`, { seats: seats, dec: RELEASE_SEATS });
+}
+
+async function addSampleFlight(demoUserId) {
+    return callFlightService("POST", `internal/demo-users/${demoUserId}/flights`);
 }
 
 module.exports = {
+    addSampleFlight,
     getFlight,
     reserveSeats,
     releaseSeats

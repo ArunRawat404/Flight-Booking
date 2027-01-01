@@ -203,6 +203,42 @@ async function createUser(role) {
     const crowd = await Promise.all(Array.from({ length: 25 }, () => book(cheap)));
     check("25 bookings at once all work", crowd.every((r) => r.status === 201) && await seatsLeft(cheap) === 75, crowd.map((r) => r.status));
 
+    console.log("\nDemo without an account");
+    const startDemo = async () => (await request("POST", "/api/v1/user/demo")).data;
+    const [demo, other] = await Promise.all([startDemo(), startDemo()]);
+    const trips = async (who) => (await request("GET", bookings, { token: who.token })).data;
+    const flightsSeenBy = async (who) => (await request("GET", `${flights}/flights?trips=DEL-BLR`, { token: who?.token })).data.map((f) => f.id);
+    const sample = (await trips(demo)).find((b) => b.status === "booked");
+    check("one click gives a ready account with a paid and a cancelled trip", demo.token && (await trips(demo)).map((b) => b.status).sort().join() === "booked,cancelled", demo);
+    check("each visitor gets an own account", demo.id !== other.id && (await trips(other)).every((b) => b.userId === other.id));
+    const hidden = sample.flightId;
+    check("only the visitor sees their demo flight", (await flightsSeenBy(demo)).includes(hidden) && !(await flightsSeenBy(other)).includes(hidden) && !(await flightsSeenBy()).includes(hidden));
+    res = await request("GET", `${flights}/flights/${hidden}`, { token: other.token }); check("others cannot open it either", res.status === 404, res.status);
+    res = await book({ id: hidden }, 1, other); check("and cannot book it", res.status === 404, res);
+    for (const [name, method, url, body] of [
+        ["add an airport", "POST", "airports", { name: "x", code: "XXX", cityId: city.id }], ["delete a city", "DELETE", `cities/${city.id}`],
+        ["change a normal flight", "PATCH", `flights/${cheap.id}`, { price: 1 }], ["cancel a normal flight", "POST", `flights/${cheap.id}/cancel`],
+        ["cancel the flight of another visitor", "POST", `flights/${(await trips(other))[0].flightId}/cancel`]
+    ]) {
+        res = await request(method, `${flights}/${url}`, { token: demo.token, body }); check(`a demo user cannot ${name}`, [403, 404].includes(res.status), res);
+    }
+    res = await request("POST", "/api/v1/user/role", { token: demo.token, body: { id: demo.id, role: "admin" } }); check("a demo user cannot become admin", res.status === 403, res);
+    res = await request("POST", `${flights}/internal/demo-users/${other.id}/flights`, { token: demo.token, headers: { "x-service-call": "true" } }); check("a demo user cannot reach internal apis", res.status === 404, res);
+    res = await request("GET", `${flights}/flights/${hidden}`, { headers: { "x-service-call": "true" } }); check("nobody can pretend to be a service", res.status === 404, res);
+    const own = (await add("flights", flightBody({ flightNumber: "MY-1" }), demo.token)).data;
+    check("a demo user can add a flight and book it", (await book(own, 1, demo)).status === 201 && (await book(own, 1, other)).status === 404);
+    res = await request("POST", `${flights}/flights/${hidden}/cancel`, { token: demo.token });
+    check("cancelling the demo flight refunds the demo trip", res.status === 200 && (await trips(demo)).find((b) => b.id === sample.id).status === "cancelled", res);
+    res = await book(cheap, 2, demo); const before = await seatsLeft(cheap); check("a demo user can book a normal flight", res.status === 201, res);
+    sql(`UPDATE flight_gateway_db.Users SET createdAt = NOW() - INTERVAL 2 DAY WHERE id = ${demo.id}`);
+    await startDemo();
+    const gone = () => sql(`SELECT (SELECT COUNT(*) FROM flight_gateway_db.Users WHERE id = ${demo.id}) + (SELECT COUNT(*) FROM flight_booking_db.Bookings WHERE userId = ${demo.id}) + (SELECT COUNT(*) FROM flight_service_db.Flights WHERE demoUserId = ${demo.id})`) === "0";
+    check("old demo data is removed and its seats are free again", await waitFor(gone) && await seatsLeft(cheap) === before + 2, await seatsLeft(cheap));
+    check("other visitors keep theirs", (await trips(other)).length === 2);
+    await sleep(500); check("demo users get no emails", !fs.readFileSync(EMAILS, "utf8").includes("demo.invalid"));
+    const tomorrow = new Date(Date.now() + DAY).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    check("the home page search finds flights", (await request("GET", `${flights}/flights?trips=BLR-DEL&tripDate=${tomorrow}`)).data.length > 0);
+
     console.log("\nWhen something breaks");
     fs.writeFileSync(FAIL_EMAILS, "");
     const unlucky = await createUser(); await pay((await book(cheap, 1, unlucky)).data, { who: unlucky }); await sleep(800);

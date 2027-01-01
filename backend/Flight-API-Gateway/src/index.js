@@ -15,6 +15,7 @@ const { AuthRequestMiddlewares, ErrorMiddlewares } = require("./middlewares");
 const setForwardHeaders = require("./utils/helpers/forward_headers");
 
 const app = express();
+app.set("trust proxy", ServerConfig.TRUST_PROXY);
 
 const corsOptions = {
     origin: ServerConfig.CORS_ALLOWED_ORIGIN,
@@ -91,6 +92,9 @@ app.use(limiter);
 Proxy
 Client -> API Gateway(localhost:5000) -> Flight Service or Booking Service
 **/
+// Internal apis of a service are not for the outside
+app.use(["/flightsService/api/v1/internal", "/bookingService/api/v1/internal"], ErrorMiddlewares.notFound);
+
 // Seats change only when someone books, and the booking service calls the flight service directly for that
 app.patch("/flightsService/api/v1/flights/:id/seats", (req, res) => {
     res.status(StatusCodes.FORBIDDEN).json(errorResponse(
@@ -99,9 +103,6 @@ app.patch("/flightsService/api/v1/flights/:id/seats", (req, res) => {
 });
 
 app.use("/flightsService", AuthRequestMiddlewares.checkFlightAccess, upstreamProxy("Flight Service", ServerConfig.FLIGHT_SERVICE, "/flightsService"));
-// Internal apis of a service are not for the outside
-app.use("/bookingService/api/v1/internal", ErrorMiddlewares.notFound);
-
 app.use("/bookingService", AuthRequestMiddlewares.checkAuth, upstreamProxy("Booking Service", ServerConfig.BOOKING_SERVICE, "/bookingService"));
 
 app.use("/api", express.json(), express.urlencoded({ extended: true }), apiRoutes);

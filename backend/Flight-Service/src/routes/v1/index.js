@@ -7,12 +7,17 @@ const airplaneRoutes = require("./airplane_routes");
 const cityRoutes = require("./city_routes");
 const airportRoutes = require("./airport_routes");
 const flightRoutes = require("./flight_routes");
+const internalRoutes = require("./internal_routes");
 
 const router = express.Router();
 
 router.get("/health", HealthController.health);
 
+router.use(InternalAuthMiddleware.setCaller);
+
 router.use(InternalAuthMiddleware.protectWrites);
+
+router.use("/internal", internalRoutes);
 
 router.use("/airplanes", airplaneRoutes);
 

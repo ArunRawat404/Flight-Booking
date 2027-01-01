@@ -27,6 +27,14 @@ module.exports = {
 
     INTERNAL_API_KEY: process.env.INTERNAL_API_KEY,
 
+    // How many proxies are in front of the gateway (1 on most hosting sites). Without it
+    // all visitors look like one IP address and share the same rate limit
+    TRUST_PROXY: Number(process.env.TRUST_PROXY) || 0,
+
+    // Demo accounts for visitors without sign up
+    DEMO_MAX_PER_HOUR: toPositiveInt(process.env.DEMO_MAX_PER_HOUR, 20),
+    DEMO_LIFETIME_HOURS: toPositiveInt(process.env.DEMO_LIFETIME_HOURS, 24),
+
     // Database. Mirrors src/config/config.js so both the Sequelize layer and any
     // diagnostic surface report the same effective values.
     DB_HOST: process.env.DB_HOST || "localhost",

@@ -11,9 +11,9 @@ function checkPassword(plainPassword, encryptedPassword) {
     }
 }
 
-function createToken(input) {
+function createToken(input, expiresIn = ServerConfig.JWT_EXPIRY) {
     try {
-        return jwt.sign(input, ServerConfig.JWT_SECRET, { expiresIn: ServerConfig.JWT_EXPIRY });
+        return jwt.sign(input, ServerConfig.JWT_SECRET, { expiresIn: expiresIn });
     } catch (error) {
         throw error;
     }

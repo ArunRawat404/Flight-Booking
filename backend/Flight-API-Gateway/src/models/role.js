@@ -1,7 +1,7 @@
 'use strict';
 
 const { Enums } = require("../utils/common");
-const { ADMIN, CUSTOMER, FLIGHT_COMPANY } = Enums.USER_ROLES_ENUMS;
+const { ADMIN, CUSTOMER, FLIGHT_COMPANY, DEMO } = Enums.USER_ROLES_ENUMS;
 
 const {
   Model
@@ -15,7 +15,7 @@ module.exports = (sequelize, DataTypes) => {
   Role.init({
     name: {
       type: DataTypes.ENUM({
-        values: [ADMIN, CUSTOMER, FLIGHT_COMPANY]
+        values: [ADMIN, CUSTOMER, FLIGHT_COMPANY, DEMO]
       }),
       allowNull: false,
       defaultValue: CUSTOMER

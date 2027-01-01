@@ -28,6 +28,7 @@ services:
     ports: !override ["127.0.0.1:15000:5000"]
     environment:
       RATE_LIMIT_MAX_REQUESTS: 5000
+      DEMO_MAX_PER_HOUR: 500
 
   flight-service:
     <<: *limits

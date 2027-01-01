@@ -154,7 +154,8 @@ async function getUserById(id) {
         if (!user) {
             throw new AppError("No user found for the given id", StatusCodes.NOT_FOUND);
         }
-        return { id: user.id, email: user.email };
+        const { id: userId, email, roles } = toIdentity(user);
+        return { id: userId, email: email, isDemo: roles.includes(Enums.USER_ROLES_ENUMS.DEMO) };
     } catch (error) {
         if (error instanceof AppError) throw error;
         throw new AppError("Something went wrong", StatusCodes.INTERNAL_SERVER_ERROR);
@@ -167,6 +168,7 @@ module.exports = {
     isAuthenticated,
     addRoleToUser,
     getUserById,
+    loadIdentity,
     // Exported for tests and for callers that need the configured bcrypt cost.
     saltRounds
 }

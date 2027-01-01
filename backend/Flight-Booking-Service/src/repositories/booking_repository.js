@@ -57,6 +57,21 @@ class BookingRepository extends CrudRepository {
         return response;
     }
 
+    async getActiveByUser(userId) {
+        const response = await Booking.findAll({
+            attributes: ["id"],
+            where: {
+                userId: userId,
+                status: { [Op.ne]: CANCELLED }
+            }
+        });
+        return response;
+    }
+
+    async destroyByUser(userId) {
+        return Booking.destroy({ where: { userId: userId } });
+    }
+
     async getActiveByFlight(flightId, transaction) {
         // The lock makes this wait for a booking which is being saved right now, otherwise we would miss it
         const response = await Booking.findAll({

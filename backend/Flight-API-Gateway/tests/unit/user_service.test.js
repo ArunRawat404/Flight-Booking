@@ -189,11 +189,11 @@ describe("addRoleToUser", () => {
 });
 
 describe("getUserById", () => {
-    it("returns exactly { id, email }", async () => {
+    it("returns only id, email and whether it is a demo user", async () => {
         const created = await UserService.signup({ email: "k@example.com", password: "secret12345" });
         const result = await UserService.getUserById(created.id);
 
-        expect(result).toEqual({ id: created.id, email: "k@example.com" });
+        expect(result).toEqual({ id: created.id, email: "k@example.com", isDemo: false });
     });
 
     it("rejects an unknown id with 404", async () => {

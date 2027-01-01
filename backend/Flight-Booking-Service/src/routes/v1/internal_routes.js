@@ -13,4 +13,12 @@ router.post("/flights/:id/cancel-bookings",
     BookingMiddlewares.validateId,
     InternalController.cancelBookingsOfFlight);
 
+router.post("/demo-users/:id/trips",
+    BookingMiddlewares.validateId,
+    InternalController.addSampleTrips);
+
+router.delete("/demo-users/:id/trips",
+    BookingMiddlewares.validateId,
+    InternalController.removeTrips);
+
 module.exports = router;

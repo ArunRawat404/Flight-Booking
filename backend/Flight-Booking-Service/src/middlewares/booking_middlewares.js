@@ -18,6 +18,7 @@ function isPositiveInteger(value) {
     return Number.isInteger(parsed) && parsed > 0;
 }
 
+const MAX_SEATS_PER_BOOKING = 9;
 const CREATE_FAILURE_MESSAGE = "Something went wrong while creating the booking";
 
 const REQUIRED_CREATE_FIELDS = [
@@ -32,6 +33,9 @@ function validateCreateBookingRequest(req, res, next) {
         if (!isPositiveInteger(body[field])) {
             return reject(res, CREATE_FAILURE_MESSAGE, explanation);
         }
+    }
+    if (Number(body.noOfSeats) > MAX_SEATS_PER_BOOKING) {
+        return reject(res, CREATE_FAILURE_MESSAGE, `You can book up to ${MAX_SEATS_PER_BOOKING} seats at once`);
     }
     return next();
 }

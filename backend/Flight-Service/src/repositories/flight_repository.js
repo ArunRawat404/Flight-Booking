@@ -87,6 +87,10 @@ class FlightRepository extends CrudRepository {
         return response;
     }
 
+    async destroyDemoFlights(demoUserId) {
+        return Flight.destroy({ where: { demoUserId: demoUserId } });
+    }
+
     async updateRemainingSeats(flightId, seats, dec) {
         const seatDelta = Number(seats);
         if (!Number.isInteger(seatDelta) || seatDelta < 0) {

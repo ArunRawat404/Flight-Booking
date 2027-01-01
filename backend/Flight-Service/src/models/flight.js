@@ -65,6 +65,10 @@ module.exports = (sequelize, DataTypes) => {
       values: [SCHEDULED, CANCELLED],
       defaultValue: SCHEDULED,
       allowNull: false
+    },
+    // set only for flights added by a demo user, they are visible only to that user
+    demoUserId: {
+      type: DataTypes.INTEGER
     }
   }, {
     sequelize,

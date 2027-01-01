@@ -30,6 +30,9 @@ async function getUserEmail(userId) {
             return null;
         }
 
+        // demo users do not have a real email
+        if (response.data?.data?.isDemo) return null;
+
         const email = response.data?.data?.email;
         if (typeof email !== "string" || email.trim() === "") {
             Logger.error(

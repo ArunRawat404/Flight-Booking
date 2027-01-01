@@ -4,7 +4,7 @@ const { errorResponse, Enums } = require("../utils/common");
 const AppError = require("../utils/errors/app_error");
 const { UserService } = require("../services");
 
-const { ADMIN, FLIGHT_COMPANY } = Enums.USER_ROLES_ENUMS;
+const { ADMIN, FLIGHT_COMPANY, DEMO } = Enums.USER_ROLES_ENUMS;
 
 const AUTH_FAILURE_MESSAGE = "Something went wrong while authenticating user";
 
@@ -101,17 +101,39 @@ function checkRole(...allowedRoles) {
     };
 }
 
-function exceptReads(middleware) {
-    return (req, res, next) => {
-        if (req.method === "GET" || req.method === "HEAD") return next();
-        return middleware(req, res, next);
-    };
+// Reading does not need a login. But if there is one, the service should know who it is,
+// so a demo user can also see the flights they added
+async function setUserIfLoggedIn(req, res, next) {
+    const token = req.headers["x-access-token"];
+    if (token) {
+        try {
+            req.user = await UserService.isAuthenticated(token);
+        } catch (error) {
+            // an old token should not stop anyone from searching flights
+        }
+    }
+    return next();
 }
+
+// Demo users can add and change flights, but airports, cities and airplanes are shared by everyone
+function checkDemoAccess(req, res, next) {
+    const isFlight = /^\/api\/v1\/flights(\/|$)/.test(req.path);
+    if (req.user.roles.includes(DEMO) && !isFlight) {
+        return res.status(StatusCodes.FORBIDDEN)
+            .json(errorResponse(
+                new AppError("This is view only in the demo. You can add, edit and cancel flights", StatusCodes.FORBIDDEN)
+            ));
+    }
+    return next();
+}
+
+const isRead = (req) => req.method === "GET" || req.method === "HEAD";
 
 // Anyone can search flights, but only an admin or flight company can change them
 const checkFlightAccess = [
-    exceptReads(checkAuth),
-    exceptReads(checkRole(ADMIN, FLIGHT_COMPANY))
+    (req, res, next) => isRead(req) ? setUserIfLoggedIn(req, res, next) : checkAuth(req, res, next),
+    (req, res, next) => isRead(req) ? next() : checkRole(ADMIN, FLIGHT_COMPANY)(req, res, next),
+    (req, res, next) => isRead(req) ? next() : checkDemoAccess(req, res, next)
 ];
 
 module.exports = {

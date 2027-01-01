@@ -3,9 +3,9 @@
 const { Op } = require("sequelize");
 const { USER_ROLES_ENUMS } = require("../utils/common/enums");
 
-const { ADMIN, CUSTOMER, FLIGHT_COMPANY } = USER_ROLES_ENUMS;
+const { ADMIN, CUSTOMER, FLIGHT_COMPANY, DEMO } = USER_ROLES_ENUMS;
 
-const ROLE_NAMES = [ADMIN, CUSTOMER, FLIGHT_COMPANY];
+const ROLE_NAMES = [ADMIN, CUSTOMER, FLIGHT_COMPANY, DEMO];
 
 /** @type {import('sequelize-cli').Migration} */
 module.exports = {
@@ -36,7 +36,7 @@ module.exports = {
 
   async down(queryInterface, Sequelize) {
     /**
-     * Delete only the three roles this seeder adds, never every row, so a
+     * Delete only the roles this seeder adds, never every row, so a
      * rollback cannot wipe roles created outside the seeder.
      */
     await queryInterface.bulkDelete(

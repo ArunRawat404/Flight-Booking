@@ -277,7 +277,44 @@ describe("setForwardHeaders", () => {
         expect(forward({ "x-user-id": "1" }, { id: 7, roles: [] })["x-user-id"]).toBe("7");
     });
 
+    it("never lets the client act as another service or switch off the demo limits", () => {
+        const headers = forward({ "x-service-call": "true", "x-user-demo": "false" }, { id: 7, roles: ["demo"] });
+        expect(headers).not.toHaveProperty("x-service-call");
+        expect(headers["x-user-demo"]).toBe("true");
+    });
+
     it("removes a user id sent by someone who is not logged in", () => {
         expect(forward({ "x-user-id": "1" }, undefined)).not.toHaveProperty("x-user-id");
+    });
+});
+
+describe("checkFlightAccess for a demo user", () => {
+    async function access(method, path, roles) {
+        stub("isAuthenticated", async () => ({ id: 7, email: "demo@demo.invalid", roles }));
+        const res = mockResponse();
+        const req = { method, path, headers: { "x-access-token": "t" } };
+        for (const middleware of AuthRequestMiddlewares.checkFlightAccess) {
+            let called = false;
+            await middleware(req, res, () => { called = true; });
+            if (!called) return res.statusCode;
+        }
+        return "allowed";
+    }
+    const DEMO_ROLES = ["customer", "flight_company", "demo"];
+
+    it.each([
+        ["GET", "/api/v1/airports", "allowed"],
+        ["POST", "/api/v1/flights", "allowed"],
+        ["POST", "/api/v1/flights/3/cancel", "allowed"],
+        ["POST", "/api/v1/airports", 403],
+        ["DELETE", "/api/v1/cities/1", 403],
+        ["POST", "/API/V1/airports", 403],
+        ["POST", "/api/v1/flightsomething", 403]
+    ])("%s %s -> %s", async (method, path, expected) => {
+        expect(await access(method, path, DEMO_ROLES)).toBe(expected);
+    });
+
+    it("does not limit a real flight company", async () => {
+        expect(await access("POST", "/api/v1/airports", ["customer", "flight_company"])).toBe("allowed");
     });
 });

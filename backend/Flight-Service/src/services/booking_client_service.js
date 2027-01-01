@@ -13,7 +13,7 @@ async function cancelBookingsOfFlight(flightId) {
             `${ServerConfig.BOOKING_SERVICE}/api/v1/internal/flights/${flightId}/cancel-bookings`,
             {},
             {
-                headers: { "x-internal-token": ServerConfig.INTERNAL_API_KEY },
+                headers: { "x-internal-token": ServerConfig.INTERNAL_API_KEY, "x-service-call": "true" },
                 timeout: TIMEOUT_MS
             }
         );

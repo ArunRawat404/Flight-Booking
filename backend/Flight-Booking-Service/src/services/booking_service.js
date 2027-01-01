@@ -35,6 +35,10 @@ async function safeRollback(transaction) {
 async function createBooking(data) {
     // check the flight first, no need to keep a database connection busy for that
     const flightData = await FlightClientService.getFlight(data.flightId);
+    // flights added by a demo user are only for that user
+    if (flightData.demoUserId && flightData.demoUserId != data.userId) {
+        throw new AppError("The flight you requested is not present", StatusCodes.NOT_FOUND);
+    }
     if (flightData.status === "cancelled") {
         throw new AppError("This flight is cancelled", StatusCodes.BAD_REQUEST);
     }
@@ -157,7 +161,7 @@ async function notifyUser(booking, subject, text) {
     try {
         const recipientEmail = await UserLookupService.getUserEmail(booking.userId);
         if (!recipientEmail) {
-            Logger.error(`No email found for user ${booking.userId}, "${subject}" not sent for booking ${booking.id}`);
+            Logger.info(`"${subject}" not sent for booking ${booking.id}, user ${booking.userId} has no email`);
             return;
         }
         await Queue.sendData({ recipientEmail, subject, text });
@@ -257,6 +261,13 @@ async function cancelBooking(data) {
     return bookingRepository.get(data.bookingId);
 }
 
+async function cancelAllOfUser(userId) {
+    const bookings = await bookingRepository.getActiveByUser(userId);
+    for (const { id } of bookings) {
+        await cancelAndRefund(id, { returnSeats: true });
+    }
+}
+
 // The flight service calls this after it stops new bookings for the flight
 async function cancelBookingsOfFlight(flightId) {
     const transaction = await db.sequelize.transaction();
@@ -351,6 +362,7 @@ module.exports = {
     createBooking,
     makePayment,
     cancelBooking,
+    cancelAllOfUser,
     cancelBookingsOfFlight,
     cancelUnpaidBooking,
     cancelExpiredBookings,

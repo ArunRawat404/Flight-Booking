@@ -22,6 +22,10 @@ class PaymentRepository extends CrudRepository {
         return response;
     }
 
+    async destroyByUser(userId) {
+        return Payment.destroy({ where: { userId: userId } });
+    }
+
     async getByBookingId(bookingId, transaction) {
         const response = await Payment.findOne({
             where: { bookingId: bookingId },

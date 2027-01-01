@@ -22,7 +22,7 @@ async function createFlight(req, res) {
             price: req.body.price,
             boardingGate: req.body.boardingGate,
             totalSeats: req.body.totalSeats,
-        });
+        }, req.caller);
         return res.status(StatusCodes.CREATED)
             .json(successResponse(flight, "Successfully created the flight"));
     } catch (error) {
@@ -33,7 +33,7 @@ async function createFlight(req, res) {
 
 async function getAllFlights(req, res) {
     try {
-        const flights = await FlightService.getAllFlights(req.query);
+        const flights = await FlightService.getAllFlights(req.query, req.caller);
         return res.status(StatusCodes.OK)
             .json(successResponse(flights, "Successfully fetched the flights"));
     } catch (error) {
@@ -44,7 +44,7 @@ async function getAllFlights(req, res) {
 
 async function getFlight(req, res) {
     try {
-        const flight = await FlightService.getFlight(req.params.id);
+        const flight = await FlightService.getFlight(req.params.id, req.caller);
         return res.status(StatusCodes.OK)
             .json(successResponse(flight, "Successfully fetched the flight"));
     } catch (error) {
@@ -73,7 +73,7 @@ async function updateFlight(req, res) {
         const flight = await FlightService.updateFlight(req.params.id, {
             price: req.body.price,
             boardingGate: req.body.boardingGate
-        });
+        }, req.caller);
         return res.status(StatusCodes.OK)
             .json(successResponse(flight, "Successfully updated the flight"));
     } catch (error) {
@@ -84,7 +84,7 @@ async function updateFlight(req, res) {
 
 async function cancelFlight(req, res) {
     try {
-        const flight = await FlightService.cancelFlight(req.params.id);
+        const flight = await FlightService.cancelFlight(req.params.id, req.caller);
         return res.status(StatusCodes.OK)
             .json(successResponse(flight, "Successfully cancelled the flight"));
     } catch (error) {

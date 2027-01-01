@@ -61,6 +61,8 @@ services:
       CORS_ALLOWED_ORIGIN: ${CORS_ALLOWED_ORIGIN}
       RATE_LIMIT_MAX_REQUESTS: ${RATE_LIMIT_MAX_REQUESTS}
       RATE_LIMIT_WINDOW_MS: ${RATE_LIMIT_WINDOW_MS}
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+      DEMO_MAX_PER_HOUR: ${DEMO_MAX_PER_HOUR:-20}
       DB_HOST: mysql
       DB_PORT: 3306
       DB_NAME: flight_gateway_db
@@ -84,6 +86,7 @@ services:
       # flight times and the date filter are in Indian time
       TZ: Asia/Kolkata
       BOOKING_SERVICE: http://booking-service:4000
+      SAMPLE_FLIGHTS: ${SAMPLE_FLIGHTS:-true}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
       DB_HOST: mysql
       DB_PORT: 3306

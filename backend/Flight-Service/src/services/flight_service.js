@@ -12,10 +12,13 @@ const { Enums } = require("../utils/common");
 
 const { SCHEDULED, CANCELLED } = Enums.FLIGHT_STATUS;
 
+// a visitor who is not logged in
+const NO_CALLER = { isService: false, demoUserId: null };
+
 const flightRepository = new FlightRepository();
 const airplaneRepository = new AirplaneRepository();
 
-async function createFlight(data) {
+async function createFlight(data, caller = NO_CALLER) {
     try {
         const airplane = await airplaneRepository.get(data.airplaneId);
         if (data.totalSeats > airplane.capacity) {
@@ -25,7 +28,7 @@ async function createFlight(data) {
             );
         }
 
-        const flight = await flightRepository.create(data);
+        const flight = await flightRepository.create({ ...data, demoUserId: caller.demoUserId });
         return flight;
     } catch (error) {
         if (error.statusCode == StatusCodes.NOT_FOUND) {
@@ -125,8 +128,15 @@ function calendarDayBounds(rawDate) {
     return [startOfDay, endOfDay];
 }
 
-async function getAllFlights(query) {
+function canSee(flight, caller) {
+    return caller.isService || !flight.demoUserId || flight.demoUserId === caller.demoUserId;
+}
+
+async function getAllFlights(query, caller = NO_CALLER) {
     const { customFilter, sortFilter } = buildFlightFilters(query);
+    // flights which already left are not useful for anyone
+    customFilter.departureTime = { ...customFilter.departureTime, [Op.gt]: new Date() };
+    customFilter.demoUserId = caller.demoUserId ? { [Op.or]: [null, caller.demoUserId] } : null;
 
     try {
         const flights = await flightRepository.getAllFlights(
@@ -139,9 +149,17 @@ async function getAllFlights(query) {
     }
 }
 
-async function getFlight(id) {
+async function getVisibleFlight(id, caller) {
+    const flight = await flightRepository.getFlightWithAssociations(id);
+    if (!canSee(flight, caller)) {
+        throw new AppError("The flight you requested is not present", StatusCodes.NOT_FOUND);
+    }
+    return flight;
+}
+
+async function getFlight(id, caller = NO_CALLER) {
     try {
-        const flight = await flightRepository.getFlightWithAssociations(id);
+        const flight = await getVisibleFlight(id, caller);
         return flight;
     } catch (error) {
         if (error.statusCode == StatusCodes.NOT_FOUND) {
@@ -151,8 +169,11 @@ async function getFlight(id) {
     }
 }
 
-async function getUpcomingFlight(id) {
-    const flight = await flightRepository.getFlightWithAssociations(id);
+async function getUpcomingFlight(id, caller) {
+    const flight = await getVisibleFlight(id, caller);
+    if (caller.demoUserId && flight.demoUserId !== caller.demoUserId) {
+        throw new AppError("In the demo you can change only your own flights. Use your sample flight or add a new one", StatusCodes.FORBIDDEN);
+    }
     if (new Date(flight.departureTime) <= new Date()) {
         throw new AppError("This flight has already left", StatusCodes.BAD_REQUEST);
     }
@@ -160,9 +181,9 @@ async function getUpcomingFlight(id) {
 }
 
 // People who already booked keep the price they paid. To change the time or route, cancel the flight and add a new one
-async function updateFlight(id, data) {
+async function updateFlight(id, data, caller = NO_CALLER) {
     try {
-        const flight = await getUpcomingFlight(id);
+        const flight = await getUpcomingFlight(id, caller);
         if (flight.status == CANCELLED) {
             throw new AppError("This flight is cancelled", StatusCodes.CONFLICT);
         }
@@ -175,9 +196,9 @@ async function updateFlight(id, data) {
     }
 }
 
-async function cancelFlight(id) {
+async function cancelFlight(id, caller = NO_CALLER) {
     try {
-        const flight = await getUpcomingFlight(id);
+        const flight = await getUpcomingFlight(id, caller);
         // First stop new bookings, then cancel the old ones. Calling it again is fine,
         // it finishes the bookings which could not be cancelled the first time
         flight.status = CANCELLED;
@@ -188,6 +209,28 @@ async function cancelFlight(id) {
     } catch (error) {
         throw toAppError(error, "Cannot cancel the flight");
     }
+}
+
+async function addSampleFlight(demoUserId) {
+    const departureTime = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
+    departureTime.setHours(10, 30, 0, 0);
+
+    const [airplane] = await airplaneRepository.getAll();
+    return createFlight({
+        flightNumber: "DEMO-1",
+        airplaneId: airplane.id,
+        departureAirportId: "DEL",
+        arrivalAirportId: "BLR",
+        departureTime: departureTime,
+        arrivalTime: new Date(departureTime.getTime() + 165 * 60 * 1000),
+        price: 4200,
+        boardingGate: "B4",
+        totalSeats: 120
+    }, { demoUserId });
+}
+
+async function removeDemoFlights(demoUserId) {
+    return flightRepository.destroyDemoFlights(demoUserId);
 }
 
 async function updateSeats(data) {
@@ -214,6 +257,8 @@ module.exports = {
     getFlight,
     updateFlight,
     cancelFlight,
+    addSampleFlight,
+    removeDemoFlights,
     updateSeats,
     buildFlightFilters
 }

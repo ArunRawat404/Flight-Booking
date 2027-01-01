@@ -1,5 +1,9 @@
 const CrudRepository = require("./crud_repository");
+const { Op } = require("sequelize");
 const { User, Role } = require("../models");
+
+const { Enums } = require("../utils/common");
+const { DEMO } = Enums.USER_ROLES_ENUMS;
 
 class UserRepository extends CrudRepository {
     constructor() {
@@ -9,6 +13,18 @@ class UserRepository extends CrudRepository {
     async getUserByEmail(email) {
         const user = await User.findOne({ where: { email: email } });
         return user;
+    }
+
+    async getDemoUsersBefore(time, limit) {
+        const users = await User.findAll({
+            attributes: ["id"],
+            where: { createdAt: { [Op.lt]: time } },
+            include: [{ model: Role, as: "roles", where: { name: DEMO }, attributes: [], through: { attributes: [] } }],
+            order: [["createdAt", "ASC"]],
+            limit: limit,
+            subQuery: false
+        });
+        return users;
     }
 
     async getUserWithRoles(idOrEmail) {

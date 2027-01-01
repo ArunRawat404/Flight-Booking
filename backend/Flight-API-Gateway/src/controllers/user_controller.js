@@ -1,6 +1,6 @@
 const { StatusCodes } = require("http-status-codes");
 
-const { UserService } = require("../services");
+const { UserService, DemoService } = require("../services");
 
 const { successResponse, errorResponse } = require("../utils/common");
 
@@ -50,7 +50,19 @@ async function addRoleToUser(req, res) {
     }
 }
 
+async function startDemo(req, res) {
+    try {
+        const user = await DemoService.createDemoUser();
+        return res.status(StatusCodes.CREATED)
+            .json(successResponse(user, "Successfully started the demo"));
+    } catch (error) {
+        return res.status(statusFor(error))
+            .json(errorResponse(error, "Something went wrong while starting the demo"));
+    }
+}
+
 module.exports = {
+    startDemo,
     signup,
     signin,
     addRoleToUser
