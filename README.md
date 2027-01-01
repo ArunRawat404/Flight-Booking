@@ -4,6 +4,8 @@ Full stack flight booking app. The backend is made of small Node.js services beh
 
 Search flights, book seats, pay, get an email, see your trips and cancel them. Admin and flight company users can add flights, airports, cities and airplanes.
 
+**Try it without an account:** click "Try the demo" on the home page. You get your own temporary account with sample trips, where you can book, pay with a test card, cancel, and manage flights as an admin.
+
 ## How it works
 
 ```
@@ -63,6 +65,7 @@ All requests go to the gateway at `http://localhost:5000`. Send the token from s
 | Method and path | Who | |
 |---|---|---|
 | `POST /api/v1/user/signup`, `/signin` | everyone | `email`, `password` |
+| `POST /api/v1/user/demo` | everyone | starts a temporary demo account |
 | `POST /api/v1/user/role` | admin | `id`, `role` |
 | `GET /flightsService/api/v1/flights` | everyone | filters: `trips=DEL-BOM`, `price=3000-6000`, `travelers`, `tripDate=2027-01-20`, `sort=price_ASC` |
 | `GET /flightsService/api/v1/flights/:id`, `/airports`, `/cities`, `/airplanes` | everyone | |
@@ -83,7 +86,12 @@ Payment is a demo, no real money or card is used.
 - **Unpaid bookings:** seats are held for 5 minutes, then a cron job cancels the booking and returns them.
 - **Who is the user:** the gateway checks the token and tells the services the user id. Services accept requests only with a shared internal key, and never take the user id from the request body.
 - **Cancelled flights:** new bookings are stopped first, then the old ones are cancelled and refunded. A booking which is being saved at that moment is waited for, so nobody is left with a seat on a cancelled flight.
+- **Demo accounts:** every visitor gets a separate account, so visitors never see or break each other's data. A demo user can change only their own flights, and airports, cities and airplanes are view only. The account and everything it added is removed after 24 hours.
 - **Emails:** they go through a queue, so booking works even when email is down. A failed email is tried 3 times and then kept in a separate queue.
+
+## Putting it online
+
+Set these in `.env`: `CORS_ALLOWED_ORIGIN` to the address of the frontend, and `TRUST_PROXY=1` when the gateway is behind a proxy (most hosting sites), otherwise all visitors share one rate limit. Keep `SAMPLE_FLIGHTS=true` to always have flights for the next 14 days.
 
 ## Tests
 
@@ -100,3 +108,10 @@ docker compose -f docker-compose.yml -f docker-compose.test.yml up -d --build --
 node tests/e2e/run.js
 docker compose -f docker-compose.yml -f docker-compose.test.yml down -v
 ```
+
+## Still to do
+
+- [ ] Test sending emails with a real Gmail account
+- [ ] Fix the last moderate `npm audit` warnings, when Sequelize releases a fix
+- [ ] Seat selection
+- [ ] Test payment gateway
