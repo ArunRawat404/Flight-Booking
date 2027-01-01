@@ -28,7 +28,6 @@ export function useRoute(): Route {
 
 export function navigate(path: string) {
   window.location.hash = path;
-  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 export function useNavigate() {

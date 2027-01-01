@@ -5,6 +5,13 @@ export function formatTime(iso: string): string {
   return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
 }
 
+/** 24 hour time, like on a boarding pass. */
+export function formatClock(iso: string): string {
+  const d = new Date(iso);
+  if (!iso || isNaN(d.getTime())) return '--:--';
+  return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+}
+
 export function formatDate(iso: string): string {
   if (!iso) return '';
   const d = new Date(iso);

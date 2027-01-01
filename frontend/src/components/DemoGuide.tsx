@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, ChevronDown, Circle, Sparkles } from 'lucide-react';
+import { CheckCircle2, ChevronDown, Circle, Compass } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useNavigate } from '@/lib/router';
 import { DEMO_STEP_DONE, getDoneSteps, type DemoStep } from '@/lib/demoSteps';
@@ -14,8 +14,7 @@ const STEPS: { key: DemoStep; title: string; text: string; path: string }[] = [
 export function DemoGuide() {
   const { isDemo } = useAuth();
   const nav = useNavigate();
-  // on a phone it would cover half of the page, so start closed there
-  const [open, setOpen] = useState(() => window.innerWidth >= 1024);
+  const [open, setOpen] = useState(false);
   const [done, setDone] = useState(getDoneSteps);
   const ref = useRef<HTMLElement>(null);
 
@@ -30,7 +29,12 @@ export function DemoGuide() {
   }, [open]);
 
   useEffect(() => {
-    const update = () => setDone(getDoneSteps());
+    const update = () => {
+      const steps = getDoneSteps();
+      setDone(steps);
+      // open it once, when the demo starts. On a phone it would cover half of the page, so not there
+      if (steps.length === 0) setOpen(window.innerWidth >= 1024);
+    };
     window.addEventListener(DEMO_STEP_DONE, update);
     return () => window.removeEventListener(DEMO_STEP_DONE, update);
   }, []);
@@ -38,13 +42,13 @@ export function DemoGuide() {
   if (!isDemo) return null;
 
   return (
-    <aside ref={ref} aria-label="Demo guide" className={`fixed bottom-4 right-4 z-40 max-w-[calc(100vw-2rem)] card shadow-xl overflow-hidden ${open ? 'w-[19rem]' : ''}`}>
+    <aside ref={ref} aria-label="Demo guide" className={`fixed bottom-4 right-4 z-40 max-w-[calc(100vw-2rem)] panel shadow-ticket overflow-hidden ${open ? 'w-[20rem]' : ''}`}>
       <button
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex w-full items-center gap-2 px-4 py-3 bg-ink-900 text-white text-sm font-semibold"
+        className="flex w-full items-center gap-2 px-4 py-3 bg-lagoon-900 text-white text-base font-semibold"
       >
-        <Sparkles className="w-4 h-4 text-gold-300" />
+        <Compass className="w-5 h-5 text-marigold-300" aria-hidden="true" />
         Demo guide
         <span className="text-white/60 font-normal">{STEPS.filter((s) => done.includes(s.key)).length} of {STEPS.length}</span>
         <ChevronDown className={`w-4 h-4 ml-auto transition ${open ? '' : 'rotate-180'}`} />
@@ -55,18 +59,18 @@ export function DemoGuide() {
           {STEPS.map((step) => {
             const isDone = done.includes(step.key);
             return (
-              <button key={step.key} onClick={() => { setOpen(false); nav(step.path); }} className="flex w-full items-start gap-2.5 text-left rounded-lg px-2.5 py-2 hover:bg-sky-50 transition">
+              <button key={step.key} onClick={() => { setOpen(false); nav(step.path); }} className="flex w-full items-start gap-2.5 text-left rounded-lg px-2.5 py-2 hover:bg-lagoon-50 transition">
                 {isDone
                   ? <CheckCircle2 className="w-5 h-5 shrink-0 text-success-600" />
                   : <Circle className="w-5 h-5 shrink-0 text-ink-300" />}
                 <span>
-                  <span className={`block text-sm font-semibold ${isDone ? 'text-ink-400 line-through' : 'text-ink-900'}`}>{step.title}</span>
-                  <span className="block text-xs text-ink-500">{step.text}</span>
+                  <span className={`block text-sm font-semibold ${isDone ? 'text-ink-600 line-through' : 'text-ink-900'}`}>{step.title}</span>
+                  <span className="block text-sm text-ink-600">{step.text}</span>
                 </span>
               </button>
             );
           })}
-          <p className="px-2.5 pt-2 pb-1 mt-1 border-t border-ink-100 text-xs text-ink-400">
+          <p className="px-2.5 pt-2 pb-1 mt-1 border-t border-ink-100 text-sm text-ink-600">
             This is your own temporary account. Nobody else sees it, and it is deleted after 24 hours.
           </p>
         </div>

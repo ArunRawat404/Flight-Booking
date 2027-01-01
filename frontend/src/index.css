@@ -1,82 +1,125 @@
+@import '@fontsource/barlow/400.css';
+@import '@fontsource/barlow/500.css';
+@import '@fontsource/barlow/600.css';
+@import '@fontsource/barlow/700.css';
+@import '@fontsource/barlow-condensed/600.css';
+@import '@fontsource/barlow-condensed/700.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   html {
-    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+    color-scheme: light;
+    font-family: theme('fontFamily.sans');
     -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
+    scroll-padding-top: 88px;
   }
   body {
-    @apply bg-sky-50 text-ink-900;
+    @apply bg-white text-ink-900 text-[17px] leading-normal;
+    overflow-x: clip;
   }
-  h1, h2, h3, h4, h5, h6 {
-    font-family: 'Sora', system-ui, sans-serif;
+  h1, h2, h3 {
+    @apply font-display;
+    text-wrap: balance;
   }
   * {
     @apply border-ink-100;
+    min-width: 0;
+  }
+  :focus-visible {
+    @apply outline outline-[3px] outline-offset-2 outline-lagoon-400;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after {
+      animation-duration: .01ms !important;
+      animation-delay: 0s !important;
+      transition-duration: .01ms !important;
+    }
   }
 }
 
 @layer components {
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex items-center justify-center gap-2 min-h-[46px] rounded-lg px-5 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60;
   }
-  .btn-primary {
-    @apply btn bg-sky-600 text-white px-5 py-2.5 hover:bg-sky-700 active:scale-[0.98] shadow-sm shadow-sky-600/20;
-  }
-  .btn-ghost {
-    @apply btn bg-white/10 text-white px-5 py-2.5 hover:bg-white/20 active:scale-[0.98] border border-white/15 backdrop-blur;
-  }
-  .btn-outline {
-    @apply btn bg-white text-ink-800 px-5 py-2.5 hover:bg-sky-50 border border-ink-200 active:scale-[0.98];
-  }
-  .btn-danger {
-    @apply btn bg-danger-600 text-white px-5 py-2.5 hover:bg-danger-700 active:scale-[0.98];
-  }
+  /* One per screen: the thing we want people to do */
+  .btn-primary { @apply btn bg-flame-600 text-white hover:bg-flame-700; }
+  .btn-dark { @apply btn bg-lagoon-900 text-white hover:bg-lagoon-700; }
+  .btn-outline { @apply btn bg-white text-ink-900 border border-ink-300 hover:border-ink-900 hover:bg-ink-50; }
+  .link { @apply font-semibold text-lagoon-600 underline decoration-lagoon-200 underline-offset-4 hover:decoration-lagoon-600; }
+
   .input {
-    @apply w-full rounded-xl border border-ink-200 bg-white px-4 py-2.5 text-ink-900 placeholder:text-ink-300 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 transition;
+    @apply w-full min-h-[46px] rounded-lg border border-ink-300 bg-white px-3.5 text-base text-ink-900 placeholder:text-ink-400 transition-colors hover:border-ink-500 focus:border-lagoon-500 focus:outline-none focus:ring-[3px] focus:ring-lagoon-400/30;
   }
-  .label {
-    @apply block text-sm font-medium text-ink-700 mb-1.5;
+  .label { @apply block text-sm font-semibold text-ink-700 mb-1.5; }
+  .panel { @apply rounded-xl bg-white border border-ink-200; }
+  .badge { @apply inline-flex items-center gap-1 rounded px-2 py-0.5 text-sm font-semibold; }
+  .chip {
+    @apply inline-flex items-center gap-1.5 min-h-[40px] rounded-full border border-ink-300 bg-white px-4 text-[15px] font-medium text-ink-700 transition-colors hover:border-ink-900 aria-pressed:border-lagoon-700 aria-pressed:bg-lagoon-700 aria-pressed:text-white;
   }
-  .card {
-    @apply rounded-2xl bg-white border border-ink-100 shadow-sm;
+  .page { @apply mx-auto w-full max-w-6xl px-4 sm:px-6; }
+
+  /*
+   * A boarding pass: two round cuts where the stub tears off, with a dashed line between them.
+   * --stub is the size of the stub. It is on the right, and on phones at the bottom.
+   * The shape is a layer behind the content, so an open menu inside the ticket is not cut off.
+   */
+  .ticket {
+    --stub: 96px;
+    --stub-bg: #fff;
+    --cut: 11px;
+    --hole-a: 0 calc(100% - var(--stub));
+    --hole-b: 100% calc(100% - var(--stub));
+    --to-stub: to top;
+    position: relative;
+    isolation: isolate;
   }
-  .badge {
-    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold;
+  .ticket::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 14px;
+    background: linear-gradient(var(--to-stub), var(--stub-bg) var(--stub), #fff 0);
+    -webkit-mask: radial-gradient(circle var(--cut) at var(--hole-a), #0000 97%, #000), radial-gradient(circle var(--cut) at var(--hole-b), #0000 97%, #000);
+    -webkit-mask-composite: source-in;
+    mask: radial-gradient(circle var(--cut) at var(--hole-a), #0000 97%, #000), radial-gradient(circle var(--cut) at var(--hole-b), #0000 97%, #000);
+    mask-composite: intersect;
+  }
+  .ticket::after {
+    content: '';
+    position: absolute;
+    inset: 14px 12px 12px;
+    z-index: -2;
+    border-radius: 14px;
+    box-shadow: 0 2px 6px rgb(6 32 31 / .22), 0 16px 26px rgb(6 32 31 / .24);
+  }
+  .ticket-stub { height: var(--stub); border-top: 2px dashed theme('colors.ink.200'); margin-inline: 14px; }
+  @screen md {
+    .ticket {
+      --stub: 210px;
+      --hole-a: calc(100% - var(--stub)) 0;
+      --hole-b: calc(100% - var(--stub)) 100%;
+      --to-stub: to left;
+      display: flex;
+    }
+    .ticket-stub { height: auto; width: var(--stub); flex: none; border-top: 0; border-left: 2px dashed theme('colors.ink.200'); margin: 14px 0; }
   }
 }
 
 @layer utilities {
   .skeleton {
-    @apply relative overflow-hidden bg-ink-100/70 rounded-md;
+    @apply rounded bg-ink-100 animate-shimmer;
+    background-image: linear-gradient(90deg, transparent, rgb(255 255 255 / .7), transparent);
+    background-size: 600px 100%;
+    background-repeat: no-repeat;
   }
-  .skeleton::after {
-    content: '';
-    @apply absolute inset-0;
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.5), transparent);
-    background-size: 1000px 100%;
-    animation: shimmer 2s linear infinite;
-  }
-  .scrollbar-thin {
-    scrollbar-width: thin;
-    scrollbar-color: theme('colors.ink.200') transparent;
-  }
-  .scrollbar-thin::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-  }
-  .scrollbar-thin::-webkit-scrollbar-thumb {
-    background-color: theme('colors.ink.200');
-    border-radius: 9999px;
-  }
-  .no-scrollbar::-webkit-scrollbar {
-    display: none;
-  }
-  .no-scrollbar {
-    -ms-overflow-style: none;
-    scrollbar-width: none;
-  }
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+}
+
+@media print {
+  header, footer, .no-print { display: none !important; }
 }
