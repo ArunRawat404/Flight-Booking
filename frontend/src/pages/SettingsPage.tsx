@@ -92,7 +92,7 @@ export function SettingsPage() {
           />
           <p className="text-sm text-ink-600 mt-2 flex items-start gap-1.5">
             <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-            This is the address your API Gateway runs on. SkyHaven will route flight searches through <code className="bg-ink-50 px-1 rounded">/flightsService</code>, bookings through <code className="bg-ink-50 px-1 rounded">/bookingService</code>, and auth through <code className="bg-ink-50 px-1 rounded">/api/v1/user</code>.
+            <span className="min-w-0 break-words">This is the address your API Gateway runs on. SkyHaven will route flight searches through <code className="bg-ink-50 px-1 rounded">/flightsService</code>, bookings through <code className="bg-ink-50 px-1 rounded">/bookingService</code>, and auth through <code className="bg-ink-50 px-1 rounded">/api/v1/user</code>.</span>
           </p>
 
           <div className="flex gap-3 mt-5">
@@ -113,10 +113,10 @@ export function SettingsPage() {
             <h2 className="font-display font-semibold text-ink-900">How the backend connection works</h2>
           </div>
           <ol className="space-y-3 text-sm text-ink-600">
-            <li className="flex gap-3"><span className="grid place-items-center w-5 h-5 rounded-full bg-lagoon-100 text-lagoon-700 text-sm font-bold shrink-0">1</span>Start all four microservices locally (Flight Service, API Gateway, Booking Service, Notification Service).</li>
-            <li className="flex gap-3"><span className="grid place-items-center w-5 h-5 rounded-full bg-lagoon-100 text-lagoon-700 text-sm font-bold shrink-0">2</span>Make sure your API Gateway has <code className="bg-ink-50 px-1 rounded">FLIGHT_SERVICE</code> and <code className="bg-ink-50 px-1 rounded">/api/v1/user</code> configured correctly.</li>
-            <li className="flex gap-3"><span className="grid place-items-center w-5 h-5 rounded-full bg-lagoon-100 text-lagoon-700 text-sm font-bold shrink-0">3</span>Enter the gateway's URL above (e.g. <code className="bg-ink-50 px-1 rounded">http://localhost:5000</code>) and save.</li>
-            <li className="flex gap-3"><span className="grid place-items-center w-5 h-5 rounded-full bg-lagoon-100 text-lagoon-700 text-sm font-bold shrink-0">4</span>The app switches from sample data to your live backend automatically.</li>
+            <li className="flex gap-3"><span className="grid place-items-center w-5 h-5 rounded-full bg-lagoon-100 text-lagoon-700 text-sm font-bold shrink-0">1</span><span className="min-w-0 break-words">Start all four microservices locally (Flight Service, API Gateway, Booking Service, Notification Service).</span></li>
+            <li className="flex gap-3"><span className="grid place-items-center w-5 h-5 rounded-full bg-lagoon-100 text-lagoon-700 text-sm font-bold shrink-0">2</span><span className="min-w-0 break-words">Make sure your API Gateway has <code className="bg-ink-50 px-1 rounded">FLIGHT_SERVICE</code> and <code className="bg-ink-50 px-1 rounded">/api/v1/user</code> configured correctly.</span></li>
+            <li className="flex gap-3"><span className="grid place-items-center w-5 h-5 rounded-full bg-lagoon-100 text-lagoon-700 text-sm font-bold shrink-0">3</span><span className="min-w-0 break-words">Enter the gateway's URL above (e.g. <code className="bg-ink-50 px-1 rounded">http://localhost:5000</code>) and save.</span></li>
+            <li className="flex gap-3"><span className="grid place-items-center w-5 h-5 rounded-full bg-lagoon-100 text-lagoon-700 text-sm font-bold shrink-0">4</span><span className="min-w-0 break-words">The app switches from sample data to your live backend automatically.</span></li>
           </ol>
           <button onClick={() => nav('/')} className="btn-outline text-sm mt-5">Back to home</button>
         </div>

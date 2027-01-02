@@ -47,9 +47,9 @@ export function AdminPage() {
                 role="tab"
                 aria-selected={tab === t.key}
                 onClick={() => setTab(t.key)}
-                className={`flex min-h-[48px] items-center gap-2 whitespace-nowrap rounded-t-lg px-5 font-semibold transition-colors ${tab === t.key ? 'bg-ink-50 text-ink-950' : 'hover:bg-lagoon-700'}`}
+                className={`flex min-h-[48px] items-center gap-2 whitespace-nowrap rounded-t-lg px-4 font-semibold sm:px-5 transition-colors ${tab === t.key ? 'bg-ink-50 text-ink-950' : 'hover:bg-lagoon-700'}`}
               >
-                {t.icon}{t.label}
+                <span className="max-sm:hidden">{t.icon}</span>{t.label}
               </button>
             ))}
           </div>
@@ -138,7 +138,7 @@ function FlightsAdmin() {
 
   return (
     <div className="space-y-4">
-      <FlightNumbers flights={flights} />
+      <FlightNumbers flights={flights} loading={loading} />
       <div className="flex items-center justify-between pt-3">
         <h2 className="text-3xl font-bold">All flights</h2>
         <button onClick={() => setShowForm((s) => !s)} className="btn-dark text-sm">
@@ -185,7 +185,7 @@ function FlightsAdmin() {
         <div className="panel p-8 text-center text-ink-600"><Loader2 className="w-6 h-6 animate-spin mx-auto" /></div>
       ) : (
         <div className="panel overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full text-base">
               <thead className="border-b border-ink-200 text-ink-600 text-sm">
                 <tr>
@@ -218,7 +218,7 @@ function FlightsAdmin() {
 }
 
 /** A quick look at the next 24 hours. */
-function FlightNumbers({ flights }: { flights: Flight[] }) {
+function FlightNumbers({ flights, loading }: { flights: Flight[]; loading: boolean }) {
   const soon = flights.filter((f) => f.status !== 'cancelled' && new Date(f.departureTime).getTime() < Date.now() + 86400000);
   const numbers = [
     { label: 'Leaving in 24 hours', value: soon.length },
@@ -231,7 +231,7 @@ function FlightNumbers({ flights }: { flights: Flight[] }) {
       {numbers.map((n) => (
         <div key={n.label} className="panel px-5 py-4">
           <dt className="text-base text-ink-600">{n.label}</dt>
-          <dd className="font-display text-5xl font-bold leading-none tabular-nums">{n.value.toLocaleString('en-IN')}</dd>
+          <dd className="font-display text-5xl font-bold leading-none tabular-nums">{loading ? '–' : n.value.toLocaleString('en-IN')}</dd>
         </div>
       ))}
     </dl>
@@ -621,7 +621,7 @@ function AdminList({ title, count, loading, showForm, onToggle, form, headers, r
         <div className="panel p-8 text-center text-ink-600 text-sm">{emptyText}</div>
       ) : (
         <div className="panel overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full text-base">
               <thead className="border-b border-ink-200 text-ink-600 text-sm">
                 <tr>{headers.map((h) => <Th key={h}>{h}</Th>)}{!isDemo && <Th>Actions</Th>}</tr>
