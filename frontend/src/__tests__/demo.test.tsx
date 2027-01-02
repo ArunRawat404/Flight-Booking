@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '@/App';
 import { api, getToken, setApiBase } from '@/lib/api';
+import { markStepDone } from '@/lib/demoSteps';
 
 const DEMO = { id: 42, email: 'demo-1@demo.invalid', roles: ['customer', 'flight_company', 'demo'], token: 'demo-token' };
 
@@ -37,17 +38,38 @@ describe('demo without sign up', () => {
     expect(screen.getAllByRole('link', { name: 'Admin' }).length).toBeGreaterThan(0);
   });
 
-  it('closes the guide when a step is picked, so it does not cover the page', async () => {
-    window.innerWidth = 1280;
+  it('opens the page of a step and closes the list of the phone view', async () => {
     fakeBackend(() => reply({ success: true, data: DEMO, error: {} }, 201));
     render(<App />);
     await userEvent.click(await screen.findByText('Try the demo, no sign up'));
 
-    await userEvent.click(await screen.findByText('Cancel a trip'));
+    const guide = within(await screen.findByLabelText('Demo guide'));
+    const toggle = guide.getByRole('button', { name: /Next: Book a flight/ });
+    await userEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+
+    await userEvent.click(guide.getByRole('link', { name: /Cancel a trip/ }));
 
     await waitFor(() => expect(window.location.hash).toBe('#/bookings'));
-    expect(screen.queryByText('Cancel a trip')).toBeNull();
-    expect(screen.getByText('0 of 3')).toBeTruthy();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('ticks finished steps and points to the next one', async () => {
+    fakeBackend(() => reply({ success: true, data: DEMO, error: {} }, 201));
+    render(<App />);
+    await userEvent.click(await screen.findByText('Try the demo, no sign up'));
+    const guide = within(await screen.findByLabelText('Demo guide'));
+    const nextStep = () => guide.getAllByRole('link').find((a) => a.getAttribute('aria-current') === 'step')?.textContent;
+    expect(nextStep()).toContain('Book a flight');
+
+    act(() => markStepDone('book'));
+    expect(guide.getByText('1 of 3')).toBeTruthy();
+    expect(guide.getByRole('link', { name: /Book a flight, done/ })).toBeTruthy();
+    expect(nextStep()).toContain('Cancel a trip');
+
+    act(() => { markStepDone('cancel'); markStepDone('admin'); });
+    expect(nextStep()).toBeUndefined();
+    expect(guide.getByRole('link', { name: /see the code/ })).toBeTruthy();
   });
 
   it('shows the reason when the demo cannot start', async () => {

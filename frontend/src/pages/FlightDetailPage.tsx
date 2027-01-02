@@ -97,7 +97,7 @@ export function FlightDetailPage() {
           </ul>
         </div>
 
-        <aside className="overflow-hidden rounded-xl border border-ink-200 bg-white lg:sticky lg:top-[92px]" aria-label="Book this flight">
+        <aside className="overflow-hidden rounded-xl border border-ink-200 bg-white lg:sticky lg:top-[calc(var(--demo-bar,0px)+92px)]" aria-label="Book this flight">
           <CityPoster wide code={flight.arrivalAirportId} className="block h-56 w-full" />
           <div className="p-6">
             <div className="flex items-center justify-between gap-4">

@@ -35,7 +35,7 @@ export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
   return (
     <main className="grid min-h-screen lg:grid-cols-2">
       <div className="relative hidden overflow-hidden lg:block">
-        <HeroScene plane="right-[4%] top-[36%] w-[78%]" />
+        <HeroScene keep="right" plane="right-[4%] top-[32%] w-[78%]" />
         <p className="absolute left-10 top-28 max-w-[8ch] font-display text-[88px] font-bold leading-[.9] text-lagoon-900">{isSignIn ? 'Good to see you' : 'Come along'}</p>
       </div>
 

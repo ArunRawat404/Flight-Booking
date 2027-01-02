@@ -61,6 +61,9 @@
   }
   .page { @apply mx-auto w-full max-w-6xl px-4 sm:px-6; }
 
+  /* Room for the demo guide above the header. The fixed parts of the page use --demo-bar too */
+  .has-demo-guide { --demo-bar: 60px; padding-top: var(--demo-bar); }
+
   /*
    * A boarding pass: two round cuts where the stub tears off, with a dashed line between them.
    * --stub is the size of the stub. It is on the right, and on phones at the bottom.
@@ -122,4 +125,5 @@
 
 @media print {
   header, footer, .no-print { display: none !important; }
+  .has-demo-guide { --demo-bar: 0px; }
 }

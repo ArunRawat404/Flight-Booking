@@ -31,7 +31,7 @@ export function Header() {
   const leave = () => { signOut(); nav('/'); };
 
   return (
-    <header className={`fixed inset-x-0 top-0 z-50 text-ink-950 transition-colors duration-200 ${onPoster ? '' : 'bg-white border-b border-ink-200'}`}>
+    <header className={`fixed inset-x-0 top-[var(--demo-bar,0px)] z-50 text-ink-950 transition-colors duration-200 ${onPoster ? '' : 'bg-white border-b border-ink-200'}`}>
       <div className="page flex h-[68px] items-center gap-8">
         <a href={href('/')} aria-label="SkyHaven home" className="rounded"><Logo /></a>
 

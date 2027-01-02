@@ -39,7 +39,7 @@ export function HomePage() {
     <>
       <section className="relative overflow-x-clip">
         <HeroScene />
-        <div className="page relative flex min-h-[660px] flex-col pb-10 pt-[112px] sm:min-h-[700px] sm:pt-[132px] lg:min-h-[740px]">
+        <div className="page relative flex min-h-[660px] flex-col pb-10 pt-[112px] sm:min-h-[700px] sm:pt-[132px] lg:min-h-[max(740px,min(40vw,84vh))]">
           <h1 className="max-w-[9ch] text-[clamp(56px,11vw,112px)] font-bold leading-[.9] text-lagoon-900">Where to next?</h1>
           <p className="mt-5 max-w-[30ch] text-xl font-medium leading-snug text-lagoon-900">
             Six Indian cities, flights every day. Hold a seat, pay, and cancel any time before take off.

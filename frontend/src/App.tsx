@@ -41,7 +41,7 @@ function usePageChange(path: string) {
 
 function Router() {
   const route = useRoute();
-  const { user, loading } = useAuth();
+  const { user, loading, isDemo } = useAuth();
 
   const path = route.path;
   const main = usePageChange(path);
@@ -84,13 +84,13 @@ function Router() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className={`min-h-screen flex flex-col ${isDemo ? 'has-demo-guide' : ''}`}>
       <a href="#main" onClick={(e) => { e.preventDefault(); main.current?.focus(); }} className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[70] focus:rounded focus:bg-white focus:px-4 focus:py-2">Skip to content</a>
       <DemoBanner />
+      <DemoGuide />
       <Header />
       <main id="main" ref={main} tabIndex={-1} className="flex-1 focus:outline-none"><Suspense fallback={<SessionLoading />}>{page}</Suspense></main>
       <Footer />
-      <DemoGuide />
     </div>
   );
 }

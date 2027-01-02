@@ -1,24 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, ChevronDown, Circle, Compass } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Compass } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
-import { useNavigate } from '@/lib/router';
+import { GITHUB_URL, href } from '@/lib/links';
 import { DEMO_STEP_DONE, getDoneSteps, type DemoStep } from '@/lib/demoSteps';
 
 const STEPS: { key: DemoStep; title: string; text: string; path: string }[] = [
   { key: 'book', title: 'Book a flight', text: 'Pick one and pay, the test card is filled in.', path: '/search' },
   { key: 'cancel', title: 'Cancel a trip', text: 'You already have one paid trip to try it on.', path: '/bookings' },
-  { key: 'admin', title: 'Manage flights as admin', text: 'Add or edit a flight. Cancel one to refund everyone on it.', path: '/admin' },
+  { key: 'admin', title: 'Manage flights', text: 'Add or edit a flight as admin. Cancel one to refund everyone on it.', path: '/admin' },
 ];
 
-/** Small checklist for demo visitors, so they find all features quickly. */
+/**
+ * Bar above the header for demo visitors, so they find all features quickly.
+ * It has its own place (see .has-demo-guide) and never covers the page. On phones the steps open below it.
+ */
 export function DemoGuide() {
   const { isDemo } = useAuth();
-  const nav = useNavigate();
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState(getDoneSteps);
   const ref = useRef<HTMLElement>(null);
 
-  // it is above the page, so get out of the way as soon as the visitor clicks somewhere else
   useEffect(() => {
     if (!open) return;
     const close = (e: PointerEvent) => {
@@ -29,52 +30,68 @@ export function DemoGuide() {
   }, [open]);
 
   useEffect(() => {
-    const update = () => {
-      const steps = getDoneSteps();
-      setDone(steps);
-      // open it once, when the demo starts. On a phone it would cover half of the page, so not there
-      if (steps.length === 0) setOpen(window.innerWidth >= 1024);
-    };
+    const update = () => setDone(getDoneSteps());
     window.addEventListener(DEMO_STEP_DONE, update);
     return () => window.removeEventListener(DEMO_STEP_DONE, update);
   }, []);
 
   if (!isDemo) return null;
 
-  return (
-    <aside ref={ref} aria-label="Demo guide" className={`fixed bottom-4 right-4 z-40 max-w-[calc(100vw-2rem)] panel shadow-ticket overflow-hidden ${open ? 'w-[20rem]' : ''}`}>
-      <button
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className="flex w-full items-center gap-2 px-4 py-3 bg-lagoon-900 text-white text-base font-semibold"
-      >
-        <Compass className="w-5 h-5 text-marigold-300" aria-hidden="true" />
-        Demo guide
-        <span className="text-white/60 font-normal">{STEPS.filter((s) => done.includes(s.key)).length} of {STEPS.length}</span>
-        <ChevronDown className={`w-4 h-4 ml-auto transition ${open ? '' : 'rotate-180'}`} />
-      </button>
+  const next = STEPS.find((step) => !done.includes(step.key));
+  const progress = `${STEPS.filter((step) => done.includes(step.key)).length} of ${STEPS.length}`;
 
-      {open && (
-        <div className="p-2">
-          {STEPS.map((step) => {
+  return (
+    <aside ref={ref} aria-label="Demo guide" className="no-print fixed inset-x-0 top-0 z-[55] animate-fade-down bg-lagoon-900 text-white">
+      <div className="page flex h-[var(--demo-bar)] items-center gap-6">
+        <p className="hidden shrink-0 items-center gap-2.5 md:flex">
+          <Compass className="h-6 w-6 text-marigold-300" aria-hidden="true" />
+          <span className="font-display text-[22px] font-bold leading-none">Demo guide</span>
+          <span className="text-lagoon-100">{progress}</span>
+        </p>
+
+        <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex h-full w-full items-center gap-3 text-left md:hidden">
+          <Compass className="h-6 w-6 shrink-0 text-marigold-300" aria-hidden="true" />
+          <span className="min-w-0 leading-tight">
+            <span className="block text-sm text-lagoon-100">Demo guide, {progress}</span>
+            <span className="block truncate font-semibold">{next ? `Next: ${next.title}` : 'You have seen it all'}</span>
+          </span>
+          <ChevronDown className={`ml-auto h-6 w-6 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+        </button>
+
+        <ol className={`${open ? 'grid' : 'hidden'} absolute inset-x-0 top-full gap-2 bg-lagoon-900 px-4 pb-4 pt-1 shadow-ticket md:static md:flex md:bg-transparent md:p-0 md:shadow-none`}>
+          {STEPS.map((step, i) => {
             const isDone = done.includes(step.key);
+            const isNext = step === next;
             return (
-              <button key={step.key} onClick={() => { setOpen(false); nav(step.path); }} className="flex w-full items-start gap-2.5 text-left rounded-lg px-2.5 py-2 hover:bg-lagoon-50 transition">
-                {isDone
-                  ? <CheckCircle2 className="w-5 h-5 shrink-0 text-success-600" />
-                  : <Circle className="w-5 h-5 shrink-0 text-ink-300" />}
-                <span>
-                  <span className={`block text-sm font-semibold ${isDone ? 'text-ink-600 line-through' : 'text-ink-900'}`}>{step.title}</span>
-                  <span className="block text-sm text-ink-600">{step.text}</span>
-                </span>
-              </button>
+              <li key={step.key}>
+                <a
+                  href={href(step.path)}
+                  onClick={() => setOpen(false)}
+                  aria-current={isNext ? 'step' : undefined}
+                  className={`flex items-center gap-3 rounded-lg px-3 py-2.5 transition-colors md:gap-2 md:whitespace-nowrap md:py-1.5 md:pl-1.5 ${isNext ? 'bg-marigold-300 text-ink-950 hover:bg-marigold-200' : 'hover:bg-white/10'}`}
+                >
+                  <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-[15px] font-bold ${isNext ? 'bg-ink-950 text-white' : isDone ? 'bg-success-600 text-white' : 'border-2 border-lagoon-300'}`}>
+                    {isDone ? <Check className="h-4 w-4" strokeWidth={3} aria-hidden="true" /> : i + 1}
+                  </span>
+                  <span>
+                    <span className="font-semibold">{step.title}</span>
+                    {isDone && <span className="sr-only">, done</span>}
+                    <span className={`block text-sm md:hidden ${isNext ? 'text-ink-900' : 'text-lagoon-100'}`}>{step.text}</span>
+                  </span>
+                </a>
+              </li>
             );
           })}
-          <p className="px-2.5 pt-2 pb-1 mt-1 border-t border-ink-100 text-sm text-ink-600">
-            This is your own temporary account. Nobody else sees it, and it is deleted after 24 hours.
-          </p>
-        </div>
-      )}
+        </ol>
+
+        {next ? (
+          <p className="ml-auto hidden max-w-[40ch] text-right text-sm leading-snug text-lagoon-100 xl:block">{next.text}</p>
+        ) : (
+          <a href={GITHUB_URL} target="_blank" rel="noreferrer" className="ml-auto hidden items-center gap-1.5 font-semibold underline decoration-lagoon-300 underline-offset-4 hover:decoration-white lg:inline-flex">
+            You have seen it all, now see the code <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </a>
+        )}
+      </div>
     </aside>
   );
 }
