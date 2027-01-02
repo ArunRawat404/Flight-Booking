@@ -160,14 +160,46 @@ function joinMessages(fragments: string[]): string {
   return unique.join('; ');
 }
 
-function unreachableMessage(base: string): string {
-  if (!base) {
-    return 'No API base URL is configured, so the backend could not be reached. Set one on the Settings page or define VITE_API_BASE_URL.';
-  }
-  return `Unable to reach the backend at ${base}. Check that your API Gateway is running.`;
+export const SERVER_AWAY = 'The server is waking up. Please try again in a few seconds.';
+export const OFFLINE = 'You seem to be offline. Check your internet connection and try again.';
+
+/** When the backend is down or restarting. Visitors get a simple message, the details are in the console. */
+function serverAway(details: string): ApiResponse<never> {
+  console.warn(details);
+  return err(navigator.onLine === false ? OFFLINE : SERVER_AWAY);
 }
 
+/** Sent with true while pages wait for the server, and with false when it is back. */
+export const SERVER_WAITING = 'skyhaven-server-waiting';
+const RETRY_MS = 4000;
+const MAX_WAIT_MS = 90000;
+let waitingRequests = 0;
+
+function setWaiting(change: 1 | -1) {
+  waitingRequests += change;
+  window.dispatchEvent(new CustomEvent(SERVER_WAITING, { detail: waitingRequests > 0 }));
+}
+
+/**
+ * Reading data waits for a server that is starting, and then goes on. Everything that changes data
+ * is sent only once, and the visitor decides if it should be tried again.
+ */
 async function request<T>(path: string, options: RequestInit = {}): Promise<ApiResponse<T>> {
+  let res = await send<T>(path, options);
+  const isRead = (options.method ?? 'GET') === 'GET';
+  if (!isRead || res.success || res.message !== SERVER_AWAY) return res;
+
+  setWaiting(1);
+  const end = Date.now() + MAX_WAIT_MS;
+  while (!res.success && res.message === SERVER_AWAY && Date.now() < end) {
+    await delay(RETRY_MS);
+    res = await send<T>(path, options);
+  }
+  setWaiting(-1);
+  return res;
+}
+
+async function send<T>(path: string, options: RequestInit): Promise<ApiResponse<T>> {
   const base = getApiBase();
   const token = getToken();
   const headers: Record<string, string> = {
@@ -180,7 +212,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<ApiR
   try {
     res = await fetch(`${base}${path}`, { ...options, headers });
   } catch {
-    return err(unreachableMessage(base));
+    return serverAway(`Unable to reach the backend at ${base || '(no base URL configured)'}`);
   }
 
   // The login is over or the demo account was removed, so do not keep showing the user as logged in
@@ -194,9 +226,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<ApiR
   try {
     body = await res.json();
   } catch {
-    return err(
-      `The backend at ${base || '(no base URL configured)'} returned a response that is not valid JSON (HTTP status ${res.status}).`,
-    );
+    return serverAway(`The backend at ${base} sent a response that is not valid JSON (HTTP status ${res.status})`);
   }
 
   const envelope = body && typeof body === 'object' ? (body as { success?: unknown }) : undefined;
@@ -206,14 +236,9 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<ApiR
   if (succeeded) return body as ApiResponse<T>;
 
   const fragments = explanationFragments(body);
-  if (!res.ok) fragments.push(`The backend responded with HTTP status ${res.status}.`);
-  if (fragments.length === 0) {
-    fragments.push(
-      flag === false
-        ? 'The backend reported the request as failed but gave no explanation.'
-        : 'Request failed.',
-    );
-  }
+  // the gateway works, but a service behind it does not
+  if ([502, 503, 504].includes(res.status)) return serverAway(`HTTP status ${res.status}: ${joinMessages(fragments)}`);
+  if (fragments.length === 0) fragments.push('Something went wrong. Please try again.');
 
   return {
     success: false,

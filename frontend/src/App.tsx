@@ -3,6 +3,7 @@ import { useRoute, useNavigate, matchRoute, signInPath } from '@/lib/router';
 import { Header, Footer } from '@/components/Shell';
 import { DemoBanner } from '@/components/DemoBanner';
 import { DemoGuide } from '@/components/DemoGuide';
+import { ServerNotice } from '@/components/ServerNotice';
 import { EmptyState } from '@/components/Feedback';
 import { href } from '@/lib/links';
 import { HomePage } from '@/pages/HomePage';
@@ -138,6 +139,7 @@ export default function App() {
   return (
     <AuthProvider>
       <Router />
+      <ServerNotice />
     </AuthProvider>
   );
 }

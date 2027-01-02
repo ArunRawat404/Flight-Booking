@@ -46,7 +46,7 @@ export function HomePage() {
           </p>
           {!loading && !user && (
             <div className="mt-6">
-              <TryDemoButton label="Try the demo, no sign up" className="btn-dark" errorClassName="text-danger-700" />
+              <TryDemoButton label="Try the demo, no sign up" className="btn-dark" />
             </div>
           )}
           <div className="mt-auto">

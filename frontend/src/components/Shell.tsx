@@ -58,7 +58,7 @@ export function Header() {
           ) : (
             <>
               <a href={href('/signin')} className="rounded-lg px-3.5 py-2 font-semibold hover:bg-ink-950/10">Sign in</a>
-              <TryDemoButton className="btn-dark" />
+              <TryDemoButton className="btn-dark" errorClassName="absolute right-4 top-full w-80 shadow-ticket sm:right-6" />
             </>
           )}
         </div>

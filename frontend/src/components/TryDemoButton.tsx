@@ -8,10 +8,11 @@ interface TryDemoButtonProps {
   next?: string;
   label?: string;
   className?: string;
+  /** Where the error goes, when there is no place for it below the button. */
   errorClassName?: string;
 }
 
-export function TryDemoButton({ next = '/search', label = 'Try the demo', className = 'btn-primary', errorClassName = 'text-danger-600' }: TryDemoButtonProps) {
+export function TryDemoButton({ next = '/search', label = 'Try the demo', className = 'btn-primary', errorClassName = '' }: TryDemoButtonProps) {
   const { startDemo } = useAuth();
   const nav = useNavigate();
   const [starting, setStarting] = useState(false);
@@ -32,7 +33,7 @@ export function TryDemoButton({ next = '/search', label = 'Try the demo', classN
         {starting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
         {starting ? 'Preparing your demo…' : label}
       </button>
-      {error && <p role="alert" className={`text-xs mt-2 ${errorClassName}`}>{error}</p>}
+      {error && <p role="alert" className={`mt-3 max-w-[40ch] rounded-lg border border-danger-200 bg-white px-3.5 py-2.5 text-base text-danger-700 ${errorClassName}`}>{error}</p>}
     </>
   );
 }
