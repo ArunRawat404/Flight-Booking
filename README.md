@@ -1,4 +1,4 @@
-# Flight Booking
+# Flight Booking: [SkyHaven](https://skyhaven-flights.vercel.app)
 
 Full stack flight booking app. The backend is made of small Node.js services behind one API gateway, and the frontend is in React.
 
