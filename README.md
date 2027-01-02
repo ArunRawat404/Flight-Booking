@@ -6,6 +6,12 @@ Search flights, book seats, pay, get an email, see your trips and cancel them. A
 
 **Try it without an account:** click "Try the demo" on the home page. You get your own temporary account with sample trips, where you can book, pay with a test card, cancel, and manage flights as an admin.
 
+<p align="center">
+  <a href="docs/demo-desktop.mp4"><img src="docs/demo-desktop.gif" width="76%" alt="Demo on a computer: sign in and sign up pages, try the demo, book and pay, cancel a trip, edit and cancel a flight as admin"></a>
+  <a href="docs/demo-phone.mp4"><img src="docs/demo-phone.gif" width="21.9%" alt="The same demo on a phone"></a>
+</p>
+<p align="center"><sub>The same tour on a computer and on a phone. Click one to open it as a video.</sub></p>
+
 ## How it works
 
 ```
